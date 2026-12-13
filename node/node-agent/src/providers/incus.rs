@@ -88,8 +88,7 @@ fn collect_instances() -> Option<Vec<IncusInstance>> {
 #[cfg(target_os = "linux")]
 fn kvm_available() -> bool {
     use std::os::unix::fs::FileTypeExt;
-    std::fs::metadata("/dev/kvm")
-        .is_ok_and(|metadata| metadata.file_type().is_char_device())
+    std::fs::metadata("/dev/kvm").is_ok_and(|metadata| metadata.file_type().is_char_device())
 }
 
 #[cfg(not(target_os = "linux"))]
@@ -165,10 +164,9 @@ mod tests {
 
     #[test]
     fn parses_instance_metadata_without_executing_commands() {
-        let instances = parse_instances(
-            r#"[{"name":"test-container","status":"Running","type":"container"}]"#,
-        )
-        .expect("valid instance inventory");
+        let instances =
+            parse_instances(r#"[{"name":"test-container","status":"Running","type":"container"}]"#)
+                .expect("valid instance inventory");
         assert_eq!(instances.len(), 1);
         assert_eq!(instances[0].name, "test-container");
         assert_eq!(instances[0].status, "Running");
