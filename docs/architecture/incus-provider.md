@@ -24,7 +24,7 @@ The `incus-preflight` binary checks:
 Run the read-only report with:
 
 ```bash
-cargo run -p cloudforge-node-agent --bin incus-preflight
+cargo run -p cloudforge-node-agent -- --incus-preflight
 ```
 
 The command returns JSON schema version 1 and exits with code 2 when the
