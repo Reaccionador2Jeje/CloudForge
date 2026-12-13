@@ -27,6 +27,59 @@ pub struct IncusPreflight {
 #[derive(Debug, Default, Clone, Copy)]
 pub struct IncusProvider;
 
+/// Explicit, reversible lifecycle operations supported by the local adapter.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum IncusAction {
+    Start,
+    Stop,
+    Restart,
+}
+
+impl IncusAction {
+    pub fn parse(value: &str) -> Option<Self> {
+        match value {
+            "start" => Some(Self::Start),
+            "stop" => Some(Self::Stop),
+            "restart" => Some(Self::Restart),
+            _ => None,
+        }
+    }
+
+    fn as_str(self) -> &'static str {
+        match self {
+            Self::Start => "start",
+            Self::Stop => "stop",
+            Self::Restart => "restart",
+        }
+    }
+}
+
+#[derive(Debug, Clone, Serialize)]
+pub struct IncusActionReport {
+    pub schema_version: u32,
+    pub provider: ProviderKind,
+    pub action: &'static str,
+    pub instance: String,
+    pub success: bool,
+    pub message: String,
+}
+
+/// Restrict names to a conservative Incus-compatible subset. In particular,
+/// reject flags, paths, whitespace, and shell metacharacters.
+fn validate_instance_name(name: &str) -> Result<(), &'static str> {
+    let valid = !name.is_empty()
+        && name.len() <= 63
+        && name.as_bytes()[0].is_ascii_alphanumeric()
+        && name
+            .bytes()
+            .all(|byte| byte.is_ascii_alphanumeric() || matches!(byte, b'-' | b'_' | b'.'));
+    if valid {
+        Ok(())
+    } else {
+        Err("invalid_instance_name")
+    }
+}
+
 fn run_incus(args: &[&str]) -> Option<Output> {
     Command::new("incus")
         .arg("--force-local")
@@ -150,11 +203,66 @@ impl IncusProvider {
             virtual_machine_support: kvm_available(),
         }
     }
+
+    /// Executes one explicitly allowlisted operation against an existing local
+    /// instance. No arbitrary Incus arguments or shell commands are accepted.
+    pub fn execute_action(
+        &self,
+        action: IncusAction,
+        instance_name: &str,
+    ) -> IncusActionReport {
+        let failure = |message: &str| IncusActionReport {
+            schema_version: 1,
+            provider: ProviderKind::Incus,
+            action: action.as_str(),
+            instance: instance_name.to_owned(),
+            success: false,
+            message: message.to_owned(),
+        };
+
+        if let Err(reason) = validate_instance_name(instance_name) {
+            return failure(reason);
+        }
+
+        let Some(instances) = collect_instances() else {
+            return failure("incus_inventory_unavailable");
+        };
+        if !instances.iter().any(|instance| instance.name == instance_name) {
+            return failure("instance_not_found");
+        }
+
+        let output = match action {
+            IncusAction::Start => run_incus(&["start", instance_name]),
+            IncusAction::Stop => run_incus(&["stop", "--timeout", "30", instance_name]),
+            IncusAction::Restart => run_incus(&["restart", "--timeout", "30", instance_name]),
+        };
+
+        match output {
+            Some(output) if output.status.success() => IncusActionReport {
+                schema_version: 1,
+                provider: ProviderKind::Incus,
+                action: action.as_str(),
+                instance: instance_name.to_owned(),
+                success: true,
+                message: "operation_completed".to_owned(),
+            },
+            Some(output) => {
+                let stderr = String::from_utf8_lossy(&output.stderr);
+                let message = if stderr.trim().is_empty() {
+                    "incus_operation_failed".to_owned()
+                } else {
+                    format!("incus_operation_failed: {}", stderr.trim())
+                };
+                failure(&message)
+            }
+            None => failure("incus_command_unavailable"),
+        }
+    }
 }
 
 #[cfg(test)]
 mod tests {
-    use super::parse_instances;
+    use super::{parse_instances, validate_instance_name, IncusAction};
 
     #[test]
     fn parses_empty_instance_inventory() {
@@ -171,6 +279,25 @@ mod tests {
         assert_eq!(instances[0].name, "test-container");
         assert_eq!(instances[0].status, "Running");
         assert_eq!(instances[0].instance_type, "container");
+    }
+
+    #[test]
+    fn accepts_only_allowlisted_lifecycle_actions() {
+        assert_eq!(IncusAction::parse("start"), Some(IncusAction::Start));
+        assert_eq!(IncusAction::parse("stop"), Some(IncusAction::Stop));
+        assert_eq!(IncusAction::parse("restart"), Some(IncusAction::Restart));
+        assert_eq!(IncusAction::parse("delete"), None);
+        assert_eq!(IncusAction::parse("exec"), None);
+    }
+
+    #[test]
+    fn validates_instance_names_without_shell_or_flag_syntax() {
+        assert!(validate_instance_name("web-01").is_ok());
+        assert!(validate_instance_name("db_node.2").is_ok());
+        assert!(validate_instance_name("--help").is_err());
+        assert!(validate_instance_name("../other").is_err());
+        assert!(validate_instance_name("web; reboot").is_err());
+        assert!(validate_instance_name("").is_err());
     }
 
     #[test]
