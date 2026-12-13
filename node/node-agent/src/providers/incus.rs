@@ -1,4 +1,4 @@
-//! Read-only Incus provider adapter.
+//! Local Incus provider adapter with inventory and explicit lifecycle actions.
 //!
 //! This adapter talks only to the local Incus socket using fixed CLI
 //! arguments. It never accepts a remote name, shell fragment, or user command.
