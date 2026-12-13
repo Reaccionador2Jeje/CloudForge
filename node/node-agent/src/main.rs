@@ -2,8 +2,9 @@ mod compute;
 pub mod domain_xml;
 mod identity;
 mod inventory;
-mod runtime;
 pub mod provisioning;
+mod runtime;
+mod providers;
 pub mod storage;
 pub mod storage_allocation;
 pub mod storage_capacity;
@@ -65,6 +66,22 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         let report = storage_capacity::collect_capacity(requested_gib);
         println!("{}", serde_json::to_string_pretty(&report)?);
         if !report.capacity_sufficient {
+            std::process::exit(2);
+        }
+        return Ok(());
+    }
+
+    if arguments
+        .get(1)
+        .is_some_and(|argument| argument == "--incus-preflight")
+    {
+        if arguments.len() != 2 {
+            eprintln!("usage: cloudforge-node-agent --incus-preflight");
+            std::process::exit(64);
+        }
+        let report = providers::incus::IncusProvider.preflight();
+        println!("{}", serde_json::to_string_pretty(&report)?);
+        if !report.health.provider_ready {
             std::process::exit(2);
         }
         return Ok(());
