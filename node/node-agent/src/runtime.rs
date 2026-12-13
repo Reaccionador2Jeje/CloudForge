@@ -52,8 +52,7 @@ fn detect_proot() -> bool {
 fn detect_kvm() -> bool {
     use std::os::unix::fs::FileTypeExt;
 
-    std::fs::metadata("/dev/kvm")
-        .is_ok_and(|metadata| metadata.file_type().is_char_device())
+    std::fs::metadata("/dev/kvm").is_ok_and(|metadata| metadata.file_type().is_char_device())
 }
 
 #[cfg(not(target_os = "linux"))]
