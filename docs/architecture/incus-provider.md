@@ -3,23 +3,26 @@
 ## Status
 
 Incus is the first officially adopted external compute provider for CloudForge.
-The integration is additive: the existing QEMU/libvirt planning and preflight
+The integration is additive: existing QEMU/libvirt planning and preflight
 code remains available and is not replaced.
 
 ## Adapter boundary
 
-The first adapter milestone is intentionally read-only. The Node Agent invokes
-the local Incus CLI with fixed arguments and forces the local Unix socket via
-`--force-local`. It does not accept a remote name, shell command, or arbitrary
-arguments from API callers.
+The Node Agent invokes the local Incus CLI with fixed arguments and forces the
+local Unix socket via `--force-local`. It does not accept a remote name, shell
+command, or arbitrary Incus arguments.
 
-The `incus-preflight` binary checks:
+The adapter currently supports:
 
-- Incus client availability and version.
-- Reachability of the local Incus daemon.
-- Ability to read the instance inventory as JSON.
-- Number and basic metadata of existing instances.
-- Presence of `/dev/kvm`, reported separately as a signal for VM support.
+- Read-only provider preflight and instance inventory.
+- Explicit local `start`, `stop`, and `restart` operations for an existing
+  instance.
+- A fixed 30-second graceful-shutdown timeout for stop and restart.
+- Conservative instance-name validation before any operation.
+
+It deliberately does not support instance deletion, arbitrary command
+execution, image downloads, storage-pool changes, network changes, or remote
+Incus endpoints.
 
 Run the read-only report with:
 
@@ -27,29 +30,44 @@ Run the read-only report with:
 cargo run -p cloudforge-node-agent -- --incus-preflight
 ```
 
-The command returns JSON schema version 1 and exits with code 2 when the
-provider is not ready. An available Incus daemon does not by itself guarantee
-that virtual machines can run: KVM availability is reported separately.
-Incus containers may be available even when KVM is not.
+Run a lifecycle operation only on a node where the operator is authorized to
+manage the local Incus daemon:
 
-## Security and execution boundary
+```bash
+cargo run -p cloudforge-node-agent -- --incus-action start <instance-name>
+cargo run -p cloudforge-node-agent -- --incus-action stop <instance-name>
+cargo run -p cloudforge-node-agent -- --incus-action restart <instance-name>
+```
 
-This milestone does not create, start, stop, delete, or modify instances. It
-does not create storage pools, configure networks, change host permissions,
-expose the Incus socket, or send commands over the network. The local Incus
-socket is a privileged interface; the agent must not be granted unrestricted
-access until a narrowly scoped privileged-operation design and audit trail
-have been reviewed.
+The action command first checks that the instance exists in the local inventory.
+It then invokes one fixed Incus subcommand; it never passes user input through
+a shell. A successful operation returns JSON schema version 1. Invalid input,
+missing instances, unavailable inventory, or a failed Incus command return a
+non-zero exit code.
 
-Lifecycle execution remains disabled until CloudForge has trusted node
-enrollment and mTLS, tenant authorization, typed allowlisted operations,
-audit events, scheduler reservations, managed storage, network isolation,
-and recovery/reconciliation tests.
+The preflight command returns JSON schema version 1 and exits with code 2 when
+the provider is not ready. An available Incus daemon does not by itself
+guarantee that virtual machines can run: KVM availability is reported
+separately. Incus containers may be available even when KVM is not.
+
+## Security boundary
+
+These lifecycle commands are local operator tools, not a tenant-facing API.
+Do not expose the local Incus Unix socket or this command interface directly
+to the network. The Incus socket is a privileged interface, and any service
+that invokes it must be protected by trusted node enrollment, authenticated
+transport (mTLS), tenant authorization, strict resource ownership checks,
+audit events, quotas, and recovery/reconciliation tests.
+
+CloudForge must add those control-plane protections before enabling lifecycle
+operations through its API or allowing untrusted tenants to request them.
+The current local adapter does not provide tenant authorization or audit
+persistence.
 
 ## Future provider contract
 
 The `providers::ComputeProvider` trait defines a common read-only health
-contract. Future adapters can implement the same contract without changing
-tenant-facing instance models. Incus is the first adapter; QEMU/libvirt remains
-an existing independent host integration. Provider-neutral lifecycle methods
-will be introduced only with the security and infrastructure gates above.
+contract. Provider-neutral lifecycle methods will be introduced only after
+CloudForge has a secure node-control protocol and a complete authorization
+and audit design. Incus is the first adapter; QEMU/libvirt remains an existing
+independent host integration.
