@@ -206,11 +206,7 @@ impl IncusProvider {
 
     /// Executes one explicitly allowlisted operation against an existing local
     /// instance. No arbitrary Incus arguments or shell commands are accepted.
-    pub fn execute_action(
-        &self,
-        action: IncusAction,
-        instance_name: &str,
-    ) -> IncusActionReport {
+    pub fn execute_action(&self, action: IncusAction, instance_name: &str) -> IncusActionReport {
         let failure = |message: &str| IncusActionReport {
             schema_version: 1,
             provider: ProviderKind::Incus,
@@ -227,7 +223,10 @@ impl IncusProvider {
         let Some(instances) = collect_instances() else {
             return failure("incus_inventory_unavailable");
         };
-        if !instances.iter().any(|instance| instance.name == instance_name) {
+        if !instances
+            .iter()
+            .any(|instance| instance.name == instance_name)
+        {
             return failure("instance_not_found");
         }
 
