@@ -92,7 +92,9 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         .is_some_and(|argument| argument == "--incus-action")
     {
         if arguments.len() != 4 {
-            eprintln!("usage: cloudforge-node-agent --incus-action <start|stop|restart> <instance-name>");
+            eprintln!(
+                "usage: cloudforge-node-agent --incus-action <start|stop|restart> <instance-name>"
+            );
             std::process::exit(64);
         }
         let Some(action) = providers::incus::IncusAction::parse(&arguments[2]) else {
