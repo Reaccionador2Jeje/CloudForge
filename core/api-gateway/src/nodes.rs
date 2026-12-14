@@ -231,7 +231,9 @@ pub async fn issue_enrollment_token(
 
 fn sign_node_csr(csr_pem: &str, node_id: Uuid) -> Result<(String, String, String), ApiError> {
     if csr_pem.len() > MAX_CSR_BYTES {
-        return Err(ApiError::Validation("CSR exceeds the 32 KiB limit".to_owned()));
+        return Err(ApiError::Validation(
+            "CSR exceeds the 32 KiB limit".to_owned(),
+        ));
     }
 
     let csr = X509Req::from_pem(csr_pem.as_bytes())
@@ -257,10 +259,10 @@ fn sign_node_csr(csr_pem: &str, node_id: Uuid) -> Result<(String, String, String
         ));
     }
 
-    let cert_path = std::env::var("CLOUDFORGE_NODE_CA_CERT_PATH")
-        .map_err(|_| ApiError::BootstrapDisabled)?;
-    let key_path = std::env::var("CLOUDFORGE_NODE_CA_KEY_PATH")
-        .map_err(|_| ApiError::BootstrapDisabled)?;
+    let cert_path =
+        std::env::var("CLOUDFORGE_NODE_CA_CERT_PATH").map_err(|_| ApiError::BootstrapDisabled)?;
+    let key_path =
+        std::env::var("CLOUDFORGE_NODE_CA_KEY_PATH").map_err(|_| ApiError::BootstrapDisabled)?;
     let ca_cert = openssl::x509::X509::from_pem(
         &std::fs::read(cert_path).map_err(|_| ApiError::BootstrapDisabled)?,
     )
@@ -280,14 +282,18 @@ fn sign_node_csr(csr_pem: &str, node_id: Uuid) -> Result<(String, String, String
     let serial = Asn1Integer::from_bn(&serial_bn).map_err(|_| ApiError::Internal)?;
     let mut builder = X509Builder::new().map_err(|_| ApiError::Internal)?;
     builder.set_version(2).map_err(|_| ApiError::Internal)?;
-    builder.set_serial_number(&serial).map_err(|_| ApiError::Internal)?;
+    builder
+        .set_serial_number(&serial)
+        .map_err(|_| ApiError::Internal)?;
     builder
         .set_subject_name(csr.subject_name())
         .map_err(|_| ApiError::Internal)?;
     builder
         .set_issuer_name(ca_cert.subject_name())
         .map_err(|_| ApiError::Internal)?;
-    builder.set_pubkey(&public_key).map_err(|_| ApiError::Internal)?;
+    builder
+        .set_pubkey(&public_key)
+        .map_err(|_| ApiError::Internal)?;
     builder
         .set_not_before(&Asn1Time::days_from_now(0).map_err(|_| ApiError::Internal)?)
         .map_err(|_| ApiError::Internal)?;
