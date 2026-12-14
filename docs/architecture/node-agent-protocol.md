@@ -103,3 +103,28 @@ Before enabling any network connection from the agent:
 
 Until all gates pass, the Node Agent remains a local read-only inventory tool
 and the node registry remains a local control-plane record.
+
+## Current API-side operation-intent milestone
+
+The API now exposes owner-scoped lifecycle intent records for existing instance
+metadata:
+
+- `POST /v1/instances/{id}/operations` with `{"action":"start"}`,
+  `{"action":"stop"}`, or `{"action":"restart"}`.
+- `GET /v1/instances/{id}/operations` lists the requesting owner's records.
+
+These requests require a valid user session and the existing
+`instances:create` or `instances:read` permission. The gateway verifies
+instance ownership, accepts only the three typed lifecycle actions, prevents
+more than one outstanding request per instance, and writes an append-only audit
+event in the same database transaction.
+
+**Important: this endpoint records intent only.** Every record is created with
+`status=requested` and `execution_state=not_dispatched`. There is no worker,
+polling endpoint, node assignment, or agent delivery path. The Node Agent does
+not consume these records. The API must not mark an operation as executed or
+report that a machine changed state.
+
+Remote dispatch remains blocked until certificate-backed node enrollment,
+mTLS identity binding, revocation, per-node authorization, replay protection,
+and authenticated acknowledgements are implemented and tested.
