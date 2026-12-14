@@ -13,4 +13,5 @@ serde_json.workspace = true
 thiserror.workspace = true
 uuid.workspace = true
 openssl.workspace = true
+reqwest.workspace = true
 sysinfo = "0.30"
