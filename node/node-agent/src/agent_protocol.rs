@@ -121,8 +121,8 @@ pub fn enroll(
     let key_path = identity_dir.join("node-private-key.pem");
     let csr_pem = fs::read_to_string(&csr_path)?;
     let key_pem = fs::read(&key_path)?;
-    let private_key =
-        PKey::private_key_from_pem(&key_pem).map_err(|_| AgentProtocolError::InvalidIdentity("private key"))?;
+    let private_key = PKey::private_key_from_pem(&key_pem)
+        .map_err(|_| AgentProtocolError::InvalidIdentity("private key"))?;
 
     let client = reqwest::blocking::Client::builder()
         .timeout(Duration::from_secs(20))
@@ -139,16 +139,26 @@ pub fn enroll(
     }
     let enrollment: EnrollmentResponse = response.json()?;
     if enrollment.node_id != node_id {
-        return Err(AgentProtocolError::InvalidIdentity("server returned a different node ID"));
+        return Err(AgentProtocolError::InvalidIdentity(
+            "server returned a different node ID",
+        ));
     }
 
-    let certificate =
-        X509::from_pem(enrollment.certificate_pem.as_bytes()).map_err(|_| AgentProtocolError::Certificate)?;
-    let certificate_key = certificate.public_key().map_err(|_| AgentProtocolError::Certificate)?;
-    let private_public = private_key.public_key_to_der().map_err(|_| AgentProtocolError::Certificate)?;
-    let certificate_public = certificate_key.public_key_to_der().map_err(|_| AgentProtocolError::Certificate)?;
+    let certificate = X509::from_pem(enrollment.certificate_pem.as_bytes())
+        .map_err(|_| AgentProtocolError::Certificate)?;
+    let certificate_key = certificate
+        .public_key()
+        .map_err(|_| AgentProtocolError::Certificate)?;
+    let private_public = private_key
+        .public_key_to_der()
+        .map_err(|_| AgentProtocolError::Certificate)?;
+    let certificate_public = certificate_key
+        .public_key_to_der()
+        .map_err(|_| AgentProtocolError::Certificate)?;
     if private_public != certificate_public {
-        return Err(AgentProtocolError::InvalidIdentity("issued certificate does not match the local private key"));
+        return Err(AgentProtocolError::InvalidIdentity(
+            "issued certificate does not match the local private key",
+        ));
     }
 
     let certificate_path = identity_dir.join("node-client-cert.pem");
@@ -198,7 +208,9 @@ pub fn send_heartbeat(
         || agent_version.len() > 64
         || !agent_version.bytes().all(|byte| byte.is_ascii_graphic())
     {
-        return Err(AgentProtocolError::InvalidIdentity("agent version must be 1-64 printable ASCII bytes"));
+        return Err(AgentProtocolError::InvalidIdentity(
+            "agent version must be 1-64 printable ASCII bytes",
+        ));
     }
     let client = authenticated_client(agent_url, certificate_path, private_key_path)?;
     let response = client
