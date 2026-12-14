@@ -28,11 +28,8 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         }
         let node_id: uuid::Uuid = arguments[2].parse()?;
         eprintln!("Paste the one-time enrollment token, then press Enter:");
-        let result = agent_protocol::enroll(
-            node_id,
-            &arguments[3],
-            &PathBuf::from(&arguments[4]),
-        )?;
+        let result =
+            agent_protocol::enroll(node_id, &arguments[3], &PathBuf::from(&arguments[4]))?;
         println!("{}", serde_json::to_string_pretty(&result)?);
         return Ok(());
     }
