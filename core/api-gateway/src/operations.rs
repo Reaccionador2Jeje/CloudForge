@@ -97,19 +97,17 @@ pub async fn create_instance_operation(
     let pool = state.pool.as_ref().ok_or(ApiError::DatabaseNotConfigured)?;
     let mut transaction = pool.begin().await?;
 
-    let exists: bool = sqlx::query_scalar(
-        "SELECT EXISTS (
-            SELECT 1 FROM instances
-            WHERE id = $1 AND owner_user_id = $2
-            FOR UPDATE
-        )",
+    let owned_instance: Option<Uuid> = sqlx::query_scalar(
+        "SELECT id FROM instances
+         WHERE id = $1 AND owner_user_id = $2
+         FOR UPDATE",
     )
     .bind(instance_id)
     .bind(user.id)
-    .fetch_one(&mut *transaction)
+    .fetch_optional(&mut *transaction)
     .await?;
 
-    if !exists {
+    if owned_instance.is_none() {
         transaction.rollback().await?;
         return Err(ApiError::NotFound("Instance not found".to_owned()));
     }
