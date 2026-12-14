@@ -6,3 +6,6 @@ node_modules
 .env
 .env.*
 !.env.example
+
+# Operator CA material and node credentials
+secrets/
