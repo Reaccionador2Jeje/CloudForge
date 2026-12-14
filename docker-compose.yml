@@ -30,6 +30,11 @@ services:
       DATABASE_URL: postgres://cloudforge:${POSTGRES_PASSWORD}@postgres:5432/cloudforge
       CLOUDFORGE_BOOTSTRAP_TOKEN: ${CLOUDFORGE_BOOTSTRAP_TOKEN:-}
       RUST_LOG: ${RUST_LOG:-info}
+      CLOUDFORGE_NODE_CA_CERT_PATH: /run/secrets/node-ca.pem
+      CLOUDFORGE_NODE_CA_KEY_PATH: /run/secrets/node-ca-key.pem
+    volumes:
+      - ./secrets/node-ca.pem:/run/secrets/node-ca.pem:ro
+      - ./secrets/node-ca-key.pem:/run/secrets/node-ca-key.pem:ro
     expose:
       - "8080"
     depends_on:
