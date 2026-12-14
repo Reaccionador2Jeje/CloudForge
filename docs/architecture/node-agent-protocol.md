@@ -1,17 +1,15 @@
 # Node Agent communication protocol
 
-## Current status
+## Current implementation
 
-CloudForge now has a Caddy deployment boundary for a dedicated agent hostname.
-Caddy requires a client certificate signed by the operator-managed node CA.
-The API container is private to the Compose network and is not published on a
-host port. Caddy strips client-supplied identity headers and overwrites them
-with TLS peer-certificate metadata.
+CloudForge uses Caddy as the TLS terminator for the dedicated agent hostname.
+Caddy requires a client certificate signed by the operator-managed node CA and
+overwrites the identity headers sent to the private API container. The API
+validates the SHA-256 fingerprint against an active, unexpired certificate
+record and its bound active node.
 
-**This is not yet a complete authenticated node protocol.** The API does not
-yet consume those headers, validate certificate metadata against
-`node_certificates`, issue certificates, consume enrollment tokens, or accept
-heartbeats/inventory. Do not enroll nodes or send agent traffic yet.
+The API container is not published on a host port. Never expose port 8080 or
+allow untrusted services onto the private Compose network.
 
 ## Hostname separation
 
@@ -19,63 +17,68 @@ Use two distinct DNS names:
 - Control-plane hostname: normal HTTPS for the web console and user API.
 - Agent hostname: HTTPS with mandatory mTLS at the TLS handshake.
 
-This separation is required because client-certificate negotiation occurs
-before HTTP routing. A path-only rule on a shared TLS hostname cannot reliably
-make the TLS handshake require a client certificate only for selected paths.
+Client-certificate negotiation happens before HTTP routing, so a separate
+agent hostname is required.
 
-## Caddy trust boundary
+## Enrollment flow
 
-The agent site uses Caddy `client_auth` with
-`mode require_and_verify` and the configured public node CA certificate.
-Caddy overwrites the following headers after TLS verification:
-- `X-CloudForge-Verified-Client-Fingerprint`
-- `X-CloudForge-Verified-Client-Subject`
-- `X-CloudForge-Verified-Client-Serial`
+1. An administrator creates a pending node with `POST /v1/nodes`.
+2. An administrator issues a one-time enrollment token with
+   `POST /v1/nodes/{id}/enrollment-tokens`. This requires an authenticated
+   user with `nodes:create`. The token contains 256 bits of random entropy,
+   is returned only once, stored as a SHA-256 hash, and expires after 15 minutes.
+3. The node generates and retains its own private key and creates a CSR. The
+   CSR commonName must equal the server-assigned node UUID.
+4. The node sends the CSR and one-time token to `POST /v1/nodes/enroll`.
+   The API verifies the CSR signature and minimum RSA key size, atomically
+   consumes the token, signs a 90-day client certificate, stores its public
+   metadata, and activates the node.
+5. The node connects to the agent hostname using its private key and issued
+   certificate.
 
-The API may trust these headers only because the API container is not
-published and only Caddy can reach it on the private Compose network. Never
-publish port 8080 directly or place an untrusted proxy on that network.
-The API must additionally validate the fingerprint, certificate status,
-validity, node binding, and authorization in PostgreSQL.
+The API calculates the fingerprint and serial from the certificate it issued.
+Private node keys are never transmitted or stored by CloudForge.
 
-## Enrollment and certificates
+### CA signer boundary
 
-Migrations 0014 and 0015 provide storage foundations:
-- Enrollment tokens store only SHA-256 hashes, target node, issuer and expiry.
-- Certificates store public metadata, fingerprint and revocation state only.
+The current implementation reads an operator-managed CA certificate and key
+from read-only files mounted into the API container. Configure
+`CLOUDFORGE_NODE_CA_CERT_PATH` and `CLOUDFORGE_NODE_CA_KEY_PATH` in the
+container environment. The CA private key must never be committed to Git or
+stored in PostgreSQL. Because the API process can read it in this first
+implementation, the deployment host and API container must be isolated and
+the key file must have strict host permissions. A dedicated remote signer or
+HSM-backed signer is a future hardening step.
 
-The following application behaviors are still required before the agent
-hostname is considered usable:
+## Authenticated agent endpoints
 
-1. Operator-authorized issuance of short-lived, single-use enrollment tokens;
-   only a SHA-256 hash is persisted.
-2. Atomic token consumption in a database transaction, with expiry,
-   revocation, node state, and CSR proof-of-possession checked before commit.
-3. Local agent key generation and CSR creation; the private key never leaves
-   the node. An offline/operator-controlled CA signer issues the certificate.
-4. Certificate fingerprint and serial derived by the server from the issued
-   certificate, then bound to one node. Rotation and revocation must be
-   supported.
-5. Authenticated heartbeat and bounded inventory endpoints that bind the
-   request to the certificate's node, reject replayed message IDs, and use
-   server receipt time for liveness.
+- `POST /v1/agent/heartbeat`: accepts a message UUID and agent version.
+- `POST /v1/agent/inventory`: accepts a message UUID and JSON object.
+  Inventory is capped at 64 KiB and 64 top-level fields.
 
-No private key or CA signing key may be stored in the database or repository.
-No remote command dispatch is enabled by this protocol milestone.
+Both endpoints:
+- derive identity only from Caddy's verified client-certificate fingerprint;
+- require a matching active, unexpired certificate bound to an active node;
+- reject duplicate message UUIDs per node;
+- use the server receipt timestamp for liveness;
+- write audit events.
 
-## Existing administrative node registry
+The agent must not be allowed to choose a node ID in these requests. Identity
+is derived from the certificate record.
 
-- `POST /v1/nodes` creates a pending record with a server-generated UUID.
-- `GET /v1/nodes` lists safe node metadata.
-- Creation requires an authenticated session and `nodes:create`.
-- Names are unique lowercase DNS-label-like identifiers.
+## Remaining protocol work
 
-Registry creation does not enroll or authenticate a node.
+The server endpoints are implemented, but the node-agent executable does not
+yet generate keys/CSRs or send authenticated HTTPS requests. Certificate
+rotation, administrator-driven revocation, rate limits, and a dedicated
+remote signer remain outstanding. Until the agent client is implemented and
+the full deployment is tested with a real CA and DNS, do not treat the
+protocol as production-ready.
 
-## Existing compute operation intents
+## Compute operation boundary
 
 The API records owner-scoped start/stop/restart intents only. They remain
 `execution_state=not_dispatched`; there is no worker, polling endpoint, node
-assignment, or agent delivery path. This must remain disabled until node
-enrollment, authorization, acknowledgements, replay protection and audit /
+assignment, or agent delivery path. Remote dispatch remains disabled until
+per-node authorization, acknowledgements, replay protection, and audit /
 reconciliation are complete.
