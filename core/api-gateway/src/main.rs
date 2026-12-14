@@ -8,6 +8,7 @@ mod images;
 mod installations;
 mod instances;
 mod nodes;
+mod operations;
 mod storage;
 
 use std::net::SocketAddr;
@@ -208,6 +209,15 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                 get(list_instances).post(create_instance).route_layer(
                     middleware::from_fn_with_state(instance_gate, auth::require_permission),
                 ),
+            )
+            .route(
+                "/v1/instances/{id}/operations",
+                get(operations::list_instance_operations)
+                    .post(operations::create_instance_operation)
+                    .route_layer(middleware::from_fn_with_state(
+                        instance_gate.clone(),
+                        auth::require_permission,
+                    )),
             )
             .route(
                 "/v1/nodes",
