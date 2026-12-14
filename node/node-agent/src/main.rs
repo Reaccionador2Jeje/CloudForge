@@ -22,7 +22,9 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         .is_some_and(|argument| argument == "--generate-identity")
     {
         if arguments.len() != 4 {
-            eprintln!("usage: cloudforge-node-agent --generate-identity <node-uuid> <output-directory>");
+            eprintln!(
+                "usage: cloudforge-node-agent --generate-identity <node-uuid> <output-directory>"
+            );
             std::process::exit(64);
         }
         let node_id: uuid::Uuid = arguments[2].parse()?;
