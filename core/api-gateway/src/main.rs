@@ -207,7 +207,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
             .route(
                 "/v1/instances",
                 get(list_instances).post(create_instance).route_layer(
-                    middleware::from_fn_with_state(instance_gate, auth::require_permission),
+                    middleware::from_fn_with_state(instance_gate.clone(), auth::require_permission),
                 ),
             )
             .route(
@@ -215,7 +215,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                 get(operations::list_instance_operations)
                     .post(operations::create_instance_operation)
                     .route_layer(middleware::from_fn_with_state(
-                        instance_gate.clone(),
+                        instance_gate,
                         auth::require_permission,
                     )),
             )
