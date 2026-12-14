@@ -62,6 +62,24 @@ control `last_seen_at`, node status, certificate validity, or authorization.
 The initial implementation should expose no remote shell, arbitrary command
 execution, file transfer, port forwarding, or agent-driven node activation.
 
+## Current administrative node registry API
+
+The control plane exposes a restricted registry operation:
+
+- `POST /v1/nodes` accepts a node `name` and creates a record with a
+  server-generated UUID and `status=pending`.
+- `GET /v1/nodes` lists public-safe node metadata; certificate fingerprints
+  are not returned.
+- Creation requires an authenticated session and the `nodes:create`
+  permission, granted to the platform administrator role by migration
+  `0015_node_registry_management.sql`.
+- Names are lowercase DNS-label-like identifiers, 1-63 characters, and
+  unique. Creation and its audit event commit in one transaction.
+
+This is registry metadata creation, not enrollment. It does not issue or
+return a credential, activate a node, accept agent traffic, or establish trust.
+Enrollment remains disabled until a TLS-only credential flow is implemented.
+
 ## Enrollment and certificate data foundation
 
 Migration `0014_node_identity_foundation.sql` adds two storage foundations:
