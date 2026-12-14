@@ -3,9 +3,8 @@
 ## Status
 
 This document defines a proposed protocol contract for a future authenticated
-Node Agent connection. It is a design specification only. CloudForge does not
-currently implement this protocol, establish mTLS sessions, enroll nodes, or
-send heartbeats.
+Node Agent connection. CloudForge does not currently implement this protocol,
+establish mTLS sessions, enroll nodes, issue certificates, or send heartbeats.
 
 ## Goals
 
@@ -34,9 +33,7 @@ The future transport must use HTTPS with mutual TLS (mTLS):
    bypass, plaintext fallback, or self-signed trust-on-first-use mode is allowed.
 
 A successful local configuration preflight is not an authenticated session.
-The current `--check-identity` command only checks configured paths, PEM
-markers, and private-key file permissions; it does not parse certificates,
-verify key/certificate matching, validate trust chains, or connect to a server.
+The current local identity check does not establish trust with a server.
 
 ## Proposed message envelope
 
@@ -65,6 +62,21 @@ control `last_seen_at`, node status, certificate validity, or authorization.
 The initial implementation should expose no remote shell, arbitrary command
 execution, file transfer, port forwarding, or agent-driven node activation.
 
+## Enrollment and certificate data foundation
+
+Migration `0014_node_identity_foundation.sql` adds two storage foundations:
+
+- `node_enrollment_tokens` stores only a SHA-256 token hash, target node,
+  issuing user, expiry, and consumed/revoked timestamps. The plaintext token
+  is never stored in the database.
+- `node_certificates` stores public certificate metadata, SHA-256
+  fingerprints, validity dates, and revocation state. It must never contain
+  private keys or private key material.
+
+These tables do not create tokens, issue certificates, authenticate agents,
+or enable enrollment. Those behaviors require a separately reviewed API,
+cryptographic implementation, rate limits, TLS-only deployment, and tests.
+
 ## Validation requirements
 
 The gateway must reject messages when any of these conditions applies:
@@ -77,7 +89,7 @@ The gateway must reject messages when any of these conditions applies:
 - JSON body, inventory arrays, strings, or disk entries exceed documented
   size/count limits.
 - Numeric inventory values are inconsistent (for example, available memory
-   exceeds total memory).
+  exceeds total memory).
 - Required fields are absent or unknown fields violate the selected schema
   policy.
 
@@ -106,7 +118,7 @@ and the node registry remains a local control-plane record.
 
 ## Current API-side operation-intent milestone
 
-The API now exposes owner-scoped lifecycle intent records for existing instance
+The API exposes owner-scoped lifecycle intent records for existing instance
 metadata:
 
 - `POST /v1/instances/{id}/operations` with `{"action":"start"}`,
