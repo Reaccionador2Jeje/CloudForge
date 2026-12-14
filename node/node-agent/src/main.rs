@@ -1,3 +1,4 @@
+mod agent_protocol;
 mod compute;
 pub mod domain_xml;
 mod identity;
@@ -17,6 +18,60 @@ use inventory::HostInventory;
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {
     let arguments: Vec<String> = env::args().collect();
+    if arguments
+        .get(1)
+        .is_some_and(|argument| argument == "--enroll")
+    {
+        if arguments.len() != 5 {
+            eprintln!("usage: cloudforge-node-agent --enroll <node-uuid> <control-plane-https-url> <identity-directory>");
+            std::process::exit(64);
+        }
+        let node_id: uuid::Uuid = arguments[2].parse()?;
+        eprintln!("Paste the one-time enrollment token, then press Enter:");
+        let result = agent_protocol::enroll(
+            node_id,
+            &arguments[3],
+            &PathBuf::from(&arguments[4]),
+        )?;
+        println!("{}", serde_json::to_string_pretty(&result)?);
+        return Ok(());
+    }
+
+    if arguments
+        .get(1)
+        .is_some_and(|argument| argument == "--agent-heartbeat")
+    {
+        if arguments.len() != 6 {
+            eprintln!("usage: cloudforge-node-agent --agent-heartbeat <agent-https-url> <client-cert.pem> <private-key.pem> <agent-version>");
+            std::process::exit(64);
+        }
+        let result = agent_protocol::send_heartbeat(
+            &arguments[2],
+            &PathBuf::from(&arguments[3]),
+            &PathBuf::from(&arguments[4]),
+            &arguments[5],
+        )?;
+        println!("{}", serde_json::to_string_pretty(&result)?);
+        return Ok(());
+    }
+
+    if arguments
+        .get(1)
+        .is_some_and(|argument| argument == "--agent-inventory")
+    {
+        if arguments.len() != 5 {
+            eprintln!("usage: cloudforge-node-agent --agent-inventory <agent-https-url> <client-cert.pem> <private-key.pem>");
+            std::process::exit(64);
+        }
+        let result = agent_protocol::send_inventory(
+            &arguments[2],
+            &PathBuf::from(&arguments[3]),
+            &PathBuf::from(&arguments[4]),
+        )?;
+        println!("{}", serde_json::to_string_pretty(&result)?);
+        return Ok(());
+    }
+
     if arguments
         .get(1)
         .is_some_and(|argument| argument == "--generate-identity")
