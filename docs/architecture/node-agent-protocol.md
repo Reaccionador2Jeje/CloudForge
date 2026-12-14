@@ -1,160 +1,81 @@
-# Node Agent communication protocol (design draft)
+# Node Agent communication protocol
 
-## Status
+## Current status
 
-This document defines a proposed protocol contract for a future authenticated
-Node Agent connection. CloudForge does not currently implement this protocol,
-establish mTLS sessions, enroll nodes, issue certificates, or send heartbeats.
+CloudForge now has a Caddy deployment boundary for a dedicated agent hostname.
+Caddy requires a client certificate signed by the operator-managed node CA.
+The API container is private to the Compose network and is not published on a
+host port. Caddy strips client-supplied identity headers and overwrites them
+with TLS peer-certificate metadata.
 
-## Goals
+**This is not yet a complete authenticated node protocol.** The API does not
+yet consume those headers, validate certificate metadata against
+`node_certificates`, issue certificates, consume enrollment tokens, or accept
+heartbeats/inventory. Do not enroll nodes or send agent traffic yet.
 
-- Authenticate each node with a client certificate issued by a CloudForge
-  operator-controlled certificate authority.
-- Bind the verified certificate identity to exactly one registered node UUID.
-- Send bounded, versioned inventory snapshots and heartbeat messages.
-- Keep node management operations separate from routine agent reporting.
-- Reject stale, replayed, malformed, oversized, or unauthorized messages.
+## Hostname separation
 
-## Transport and trust
+Use two distinct DNS names:
+- Control-plane hostname: normal HTTPS for the web console and user API.
+- Agent hostname: HTTPS with mandatory mTLS at the TLS handshake.
 
-The future transport must use HTTPS with mutual TLS (mTLS):
+This separation is required because client-certificate negotiation occurs
+before HTTP routing. A path-only rule on a shared TLS hostname cannot reliably
+make the TLS handshake require a client certificate only for selected paths.
 
-1. The agent validates the control plane certificate chain against the
-   configured CA and validates the server name.
-2. The gateway validates the client certificate chain against its configured
-   node CA, checks validity dates and revocation state, and extracts the
-   authenticated node identity from a defined certificate identity field.
-3. The identity extracted from the certificate must match the node UUID in
-   the request. A request body must never be allowed to choose or override the
-   authenticated identity.
-4. The gateway computes the SHA-256 certificate fingerprint itself. It must
-   never trust a fingerprint supplied by the agent.
-5. TLS configuration must fail closed. No insecure certificate-verification
-   bypass, plaintext fallback, or self-signed trust-on-first-use mode is allowed.
+## Caddy trust boundary
 
-A successful local configuration preflight is not an authenticated session.
-The current local identity check does not establish trust with a server.
+The agent site uses Caddy `client_auth` with
+`mode require_and_verify` and the configured public node CA certificate.
+Caddy overwrites the following headers after TLS verification:
+- `X-CloudForge-Verified-Client-Fingerprint`
+- `X-CloudForge-Verified-Client-Subject`
+- `X-CloudForge-Verified-Client-Serial`
 
-## Proposed message envelope
+The API may trust these headers only because the API container is not
+published and only Caddy can reach it on the private Compose network. Never
+publish port 8080 directly or place an untrusted proxy on that network.
+The API must additionally validate the fingerprint, certificate status,
+validity, node binding, and authorization in PostgreSQL.
 
-Future agent messages should use a versioned JSON envelope with these fields:
+## Enrollment and certificates
 
-| Field | Meaning |
-| --- | --- |
-| `protocol_version` | Integer protocol version; initially `1`. |
-| `message_id` | UUID unique to one message, used for idempotency/replay handling. |
-| `node_id` | Claimed node UUID; must match the certificate identity. |
-| `agent_version` | Agent build version. |
-| `inventory_schema_version` | Version of the inventory payload schema. |
-| `inventory` | Bounded inventory snapshot, when the message includes inventory. |
+Migrations 0014 and 0015 provide storage foundations:
+- Enrollment tokens store only SHA-256 hashes, target node, issuer and expiry.
+- Certificates store public metadata, fingerprint and revocation state only.
 
-The server records receipt time itself. Client-provided timestamps must not
-control `last_seen_at`, node status, certificate validity, or authorization.
+The following application behaviors are still required before the agent
+hostname is considered usable:
 
-## Proposed operations
+1. Operator-authorized issuance of short-lived, single-use enrollment tokens;
+   only a SHA-256 hash is persisted.
+2. Atomic token consumption in a database transaction, with expiry,
+   revocation, node state, and CSR proof-of-possession checked before commit.
+3. Local agent key generation and CSR creation; the private key never leaves
+   the node. An offline/operator-controlled CA signer issues the certificate.
+4. Certificate fingerprint and serial derived by the server from the issued
+   certificate, then bound to one node. Rotation and revocation must be
+   supported.
+5. Authenticated heartbeat and bounded inventory endpoints that bind the
+   request to the certificate's node, reject replayed message IDs, and use
+   server receipt time for liveness.
 
-- **Heartbeat:** confirms that an already enrolled, non-revoked node is alive.
-- **Inventory update:** replaces the latest accepted inventory snapshot after
-  schema and size validation.
-- **Enrollment:** a separate operator-authorized workflow. It must not be
-  implemented as an unauthenticated first heartbeat.
+No private key or CA signing key may be stored in the database or repository.
+No remote command dispatch is enabled by this protocol milestone.
 
-The initial implementation should expose no remote shell, arbitrary command
-execution, file transfer, port forwarding, or agent-driven node activation.
+## Existing administrative node registry
 
-## Current administrative node registry API
+- `POST /v1/nodes` creates a pending record with a server-generated UUID.
+- `GET /v1/nodes` lists safe node metadata.
+- Creation requires an authenticated session and `nodes:create`.
+- Names are unique lowercase DNS-label-like identifiers.
 
-The control plane exposes a restricted registry operation:
+Registry creation does not enroll or authenticate a node.
 
-- `POST /v1/nodes` accepts a node `name` and creates a record with a
-  server-generated UUID and `status=pending`.
-- `GET /v1/nodes` lists public-safe node metadata; certificate fingerprints
-  are not returned.
-- Creation requires an authenticated session and the `nodes:create`
-  permission, granted to the platform administrator role by migration
-  `0015_node_registry_management.sql`.
-- Names are lowercase DNS-label-like identifiers, 1-63 characters, and
-  unique. Creation and its audit event commit in one transaction.
+## Existing compute operation intents
 
-This is registry metadata creation, not enrollment. It does not issue or
-return a credential, activate a node, accept agent traffic, or establish trust.
-Enrollment remains disabled until a TLS-only credential flow is implemented.
-
-## Enrollment and certificate data foundation
-
-Migration `0014_node_identity_foundation.sql` adds two storage foundations:
-
-- `node_enrollment_tokens` stores only a SHA-256 token hash, target node,
-  issuing user, expiry, and consumed/revoked timestamps. The plaintext token
-  is never stored in the database.
-- `node_certificates` stores public certificate metadata, SHA-256
-  fingerprints, validity dates, and revocation state. It must never contain
-  private keys or private key material.
-
-These tables do not create tokens, issue certificates, authenticate agents,
-or enable enrollment. Those behaviors require a separately reviewed API,
-cryptographic implementation, rate limits, TLS-only deployment, and tests.
-
-## Validation requirements
-
-The gateway must reject messages when any of these conditions applies:
-
-- Unsupported protocol or inventory schema version.
-- Certificate chain, validity, identity binding, or revocation check fails.
-- Node is unknown, pending without an approved enrollment, quarantined, or
-  revoked.
-- Message ID has already been accepted within the replay/idempotency window.
-- JSON body, inventory arrays, strings, or disk entries exceed documented
-  size/count limits.
-- Numeric inventory values are inconsistent (for example, available memory
-  exceeds total memory).
-- Required fields are absent or unknown fields violate the selected schema
-  policy.
-
-Errors must not disclose private certificate details, filesystem paths, or
-internal trust configuration.
-
-## Rollout gates
-
-Before enabling any network connection from the agent:
-
-1. Implement and test CA loading, server-name verification, client certificate
-   validation, and certificate/key matching.
-2. Implement enrollment authorization, node identity binding, certificate
-   issuance, rotation, and revocation.
-3. Add authenticated heartbeat and inventory endpoints with strict request
-   limits and replay/idempotency handling.
-4. Add audit events for enrollment, certificate changes, quarantine, and
-   revocation.
-5. Add integration tests for invalid, expired, mismatched, revoked, and replayed
-   credentials/messages.
-6. Add authentication and authorization to the API Gateway before exposing it
-   beyond loopback.
-
-Until all gates pass, the Node Agent remains a local read-only inventory tool
-and the node registry remains a local control-plane record.
-
-## Current API-side operation-intent milestone
-
-The API exposes owner-scoped lifecycle intent records for existing instance
-metadata:
-
-- `POST /v1/instances/{id}/operations` with `{"action":"start"}`,
-  `{"action":"stop"}`, or `{"action":"restart"}`.
-- `GET /v1/instances/{id}/operations` lists the requesting owner's records.
-
-These requests require a valid user session and the existing
-`instances:create` or `instances:read` permission. The gateway verifies
-instance ownership, accepts only the three typed lifecycle actions, prevents
-more than one outstanding request per instance, and writes an append-only audit
-event in the same database transaction.
-
-**Important: this endpoint records intent only.** Every record is created with
-`status=requested` and `execution_state=not_dispatched`. There is no worker,
-polling endpoint, node assignment, or agent delivery path. The Node Agent does
-not consume these records. The API must not mark an operation as executed or
-report that a machine changed state.
-
-Remote dispatch remains blocked until certificate-backed node enrollment,
-mTLS identity binding, revocation, per-node authorization, replay protection,
-and authenticated acknowledgements are implemented and tested.
+The API records owner-scoped start/stop/restart intents only. They remain
+`execution_state=not_dispatched`; there is no worker, polling endpoint, node
+assignment, or agent delivery path. This must remain disabled until node
+enrollment, authorization, acknowledgements, replay protection and audit /
+reconciliation are complete.
