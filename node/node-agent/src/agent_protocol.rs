@@ -245,3 +245,41 @@ pub fn send_inventory(
     }
     Ok(response.json()?)
 }
+
+
+#[cfg(test)]
+mod tests {
+    use super::{api_url, validate_https_endpoint, AgentProtocolError};
+
+    #[test]
+    fn accepts_https_endpoint_without_credentials() {
+        assert!(validate_https_endpoint("https://agents.example.test").is_ok());
+    }
+
+    #[test]
+    fn rejects_http_endpoint() {
+        assert!(matches!(
+            validate_https_endpoint("http://agents.example.test"),
+            Err(AgentProtocolError::InvalidEndpoint)
+        ));
+    }
+
+    #[test]
+    fn rejects_endpoint_with_embedded_credentials() {
+        assert!(validate_https_endpoint("https://user:pass@agents.example.test").is_err());
+    }
+
+    #[test]
+    fn rejects_endpoint_with_query_or_fragment() {
+        assert!(validate_https_endpoint("https://agents.example.test?token=x").is_err());
+        assert!(validate_https_endpoint("https://agents.example.test/#fragment").is_err());
+    }
+
+    #[test]
+    fn appends_api_path_without_duplicate_slash() {
+        assert_eq!(
+            api_url("https://agents.example.test/", "/v1/agent/heartbeat"),
+            "https://agents.example.test/v1/agent/heartbeat"
+        );
+    }
+}
