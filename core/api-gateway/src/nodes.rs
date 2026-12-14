@@ -1,18 +1,10 @@
-use axum::{
-    extract::State,
-    http::StatusCode,
-    Extension, Json,
-};
+use axum::{extract::State, http::StatusCode, Extension, Json};
 use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
 use sqlx::FromRow;
 use uuid::Uuid;
 
-use crate::{
-    auth::AuthenticatedUser,
-    error::ApiError,
-    instances::AppState,
-};
+use crate::{auth::AuthenticatedUser, error::ApiError, instances::AppState};
 
 /// Public-safe node registry view. Certificate fingerprints are never returned.
 #[derive(Debug, Serialize, FromRow)]
@@ -37,8 +29,14 @@ fn validate_node_name(name: &str) -> Result<&str, ApiError> {
         && name
             .bytes()
             .all(|byte| byte.is_ascii_lowercase() || byte.is_ascii_digit() || byte == b'-')
-        && name.as_bytes().first().is_some_and(u8::is_ascii_alphanumeric)
-        && name.as_bytes().last().is_some_and(u8::is_ascii_alphanumeric);
+        && name
+            .as_bytes()
+            .first()
+            .is_some_and(u8::is_ascii_alphanumeric)
+        && name
+            .as_bytes()
+            .last()
+            .is_some_and(u8::is_ascii_alphanumeric);
 
     if !valid {
         return Err(ApiError::Validation(
@@ -73,7 +71,9 @@ pub async fn create_node(
     .map_err(|error| {
         if let sqlx::Error::Database(database_error) = &error {
             if database_error.code().as_deref() == Some("23505") {
-                return ApiError::Conflict("A node with this name or identity already exists.".to_owned());
+                return ApiError::Conflict(
+                    "A node with this name or identity already exists.".to_owned(),
+                );
             }
         }
         ApiError::Database(error)
@@ -119,7 +119,16 @@ mod tests {
 
     #[test]
     fn rejects_invalid_node_names() {
-        for name in ["", "UPPER", "-edge", "edge-", "edge node", "edge_01", "é", "a".repeat(64).as_str()] {
+        for name in [
+            "",
+            "UPPER",
+            "-edge",
+            "edge-",
+            "edge node",
+            "edge_01",
+            "é",
+            "a".repeat(64).as_str(),
+        ] {
             assert!(validate_node_name(name).is_err(), "accepted {name:?}");
         }
     }
