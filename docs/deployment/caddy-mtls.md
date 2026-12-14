@@ -7,8 +7,11 @@
 - `CLOUDFORGE_AGENT_DOMAIN` is a separate hostname. Caddy requires and
   validates a client certificate against `secrets/node-ca.pem` during the
   TLS handshake.
-- The API container is not published on a host port. It is reachable only on
-  the private Compose network shared with Caddy and PostgreSQL.
+- The API container is not published on a host port.
+- PostgreSQL is attached only to `cloudforge-db`; the API is attached to both
+  `cloudforge-db` and `cloudforge-proxy`; Caddy is attached to
+  `cloudforge-proxy` and `cloudforge-public`. PostgreSQL cannot directly
+  reach the API over the proxy network.
 - Caddy removes incoming identity headers and overwrites them with values
   derived from the TLS-verified peer certificate.
 
@@ -20,11 +23,13 @@ known. Do not try to enable mTLS for only one path on a shared HTTPS hostname.
 
 1. Copy `.env.example` to `.env`; use unique random secrets and real DNS
    names whose A/AAAA records point to this host.
-2. Create `secrets/` and place only the public PEM certificate of the
-   operator-managed node CA at `secrets/node-ca.pem`.
-3. Keep the CA private key outside this repository and outside the Caddy
-   container. Use an offline signer or a dedicated secret manager for
-   certificate issuance.
+2. Create `secrets/` and place the operator-managed CA certificate at
+   `secrets/node-ca.pem`.
+3. Place the matching CA private key at `secrets/node-ca-key.pem`. This first
+   implementation mounts it read-only into the API container because the API
+   signs CSRs. Keep it out of Git and PostgreSQL, restrict host permissions,
+   and isolate the deployment. A separate signer/HSM integration is still
+   future hardening.
 4. Ensure inbound TCP 80/443 and UDP 443 are routed to Caddy.
 5. Start with `docker compose up -d --build` and inspect Caddy logs for
    successful automatic HTTPS certificate provisioning.
@@ -32,17 +37,31 @@ known. Do not try to enable mTLS for only one path on a shared HTTPS hostname.
 Never commit `.env`, CA private keys, node private keys, or issued client
 private keys.
 
+## Enrollment
+
+1. An administrator creates a pending node through `POST /v1/nodes`.
+2. An administrator requests a one-time enrollment token through
+   `POST /v1/nodes/{id}/enrollment-tokens`.
+3. On the node, generate a private key and CSR locally:
+   `cloudforge-node-agent --generate-identity <node-uuid> <directory>`.
+   This writes `node-private-key.pem` with Unix mode 0600 and
+   `node.csr.pem`. The private key never leaves the node.
+4. Send the token and CSR to `POST /v1/nodes/enroll`. The API verifies the
+   CSR signature, signs a 90-day client certificate, and returns the
+   certificate PEM. Store it on the node with its private key.
+5. Configure the agent's client certificate, private key, and server CA path
+   before connecting to the dedicated agent hostname.
+
+The agent command currently generates identity material only; the automated
+HTTPS enrollment client and telemetry sender remain to be implemented.
+
 ## Security boundary
 
-Caddy's mTLS listener is transport enforcement, not the complete CloudForge
-node protocol. The API must still validate the verified certificate against
-the database, reject unknown/expired/revoked certificates, bind it to one node,
-and enforce replay protection and request limits.
-
-The API currently does not consume Caddy's verified identity headers, and
-enrollment, certificate signing, heartbeat, and inventory endpoints remain
-disabled until those checks are implemented. Do not expose the agent hostname
-to nodes or treat this Caddyfile as proof that enrollment is operational.
+Caddy's mTLS listener is transport enforcement. The API also checks that the
+verified certificate fingerprint belongs to an active, unexpired database
+certificate bound to an active node. Heartbeat and inventory requests reject
+replayed message UUIDs and write telemetry and audit records transactionally.
 
 Do not add a direct host mapping for port 8080: doing so would let clients
-bypass Caddy and invalidate the proxy-header trust boundary.
+bypass Caddy and invalidate the proxy-header trust boundary. Do not enable
+remote compute dispatch; the agent has no operation polling or execution path.
