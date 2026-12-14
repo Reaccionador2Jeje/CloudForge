@@ -44,11 +44,7 @@ pub struct ComputeOperation {
     pub updated_at: DateTime<Utc>,
 }
 
-async fn owned_instance(
-    pool: &PgPool,
-    instance_id: Uuid,
-    user_id: Uuid,
-) -> Result<(), ApiError> {
+async fn owned_instance(pool: &PgPool, instance_id: Uuid, user_id: Uuid) -> Result<(), ApiError> {
     let exists: bool = sqlx::query_scalar(
         "SELECT EXISTS (
             SELECT 1 FROM instances
@@ -166,9 +162,18 @@ mod tests {
 
     #[test]
     fn lifecycle_actions_are_explicit_and_serializable() {
-        assert_eq!(serde_json::to_string(&OperationAction::Start).unwrap(), "\"start\"");
-        assert_eq!(serde_json::to_string(&OperationAction::Stop).unwrap(), "\"stop\"");
-        assert_eq!(serde_json::to_string(&OperationAction::Restart).unwrap(), "\"restart\"");
+        assert_eq!(
+            serde_json::to_string(&OperationAction::Start).unwrap(),
+            "\"start\""
+        );
+        assert_eq!(
+            serde_json::to_string(&OperationAction::Stop).unwrap(),
+            "\"stop\""
+        );
+        assert_eq!(
+            serde_json::to_string(&OperationAction::Restart).unwrap(),
+            "\"restart\""
+        );
         assert!(serde_json::from_str::<OperationAction>("\"delete\"").is_err());
         assert!(serde_json::from_str::<OperationAction>("\"exec\"").is_err());
     }
