@@ -48,14 +48,25 @@ private keys.
    `cloudforge-node-agent --generate-identity <node-uuid> <directory>`.
    This writes `node-private-key.pem` with Unix mode 0600 and
    `node.csr.pem`. The private key never leaves the node.
-4. Send the token and CSR to `POST /v1/nodes/enroll`. The API verifies the
-   CSR signature, signs a 90-day client certificate, and returns the
-   certificate PEM. Store it on the node with its private key.
-5. Configure the agent's client certificate, private key, and server CA path
-   before connecting to the dedicated agent hostname.
+4. Run `cloudforge-node-agent --enroll <node-uuid> <control-plane-https-url>
+   <directory>` and paste the one-time token into standard input. The token
+   is not placed in shell arguments. The agent submits the CSR over HTTPS,
+   checks that the issued certificate contains the public key matching its
+   local private key, and saves `node-client-cert.pem`.
+5. Send a heartbeat through the dedicated mTLS hostname:
+   `cloudforge-node-agent --agent-heartbeat <agent-https-url>
+   <directory>/node-client-cert.pem <directory>/node-private-key.pem
+   <agent-version>`.
+6. Send a fresh host inventory snapshot:
+   `cloudforge-node-agent --agent-inventory <agent-https-url>
+   <directory>/node-client-cert.pem <directory>/node-private-key.pem`.
 
-The agent command currently generates identity material only; the automated
-HTTPS enrollment client and telemetry sender remain to be implemented.
+Enrollment uses the normal control-plane HTTPS hostname because a node does
+not have a client certificate yet. Heartbeats and inventory use the dedicated
+agent hostname, which requires mTLS. The agent uses the platform's native TLS
+trust roots to validate Caddy's HTTPS certificate. The private key remains on
+the node and is combined with the certificate only in memory for TLS client
+authentication.
 
 ## Security boundary
 
