@@ -221,10 +221,12 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
             )
             .route(
                 "/v1/nodes",
-                get(nodes::list_nodes).route_layer(middleware::from_fn_with_state(
-                    node_gate,
-                    auth::require_permission,
-                )),
+                get(nodes::list_nodes)
+                    .post(nodes::create_node)
+                    .route_layer(middleware::from_fn_with_state(
+                        node_gate,
+                        auth::require_permission,
+                    )),
             )
             .route(
                 "/v1/storage/quota",
