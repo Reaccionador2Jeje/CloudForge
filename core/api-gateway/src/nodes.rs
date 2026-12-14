@@ -415,10 +415,11 @@ pub async fn enroll_node(
     .await?;
     sqlx::query(
         "INSERT INTO audit_events (actor_node_id, event_type, resource_type, resource_id, outcome, details)
-         VALUES ($1, 'node.enrolled', 'node', $1, 'success',
-                 jsonb_build_object('fingerprint_sha256', $2, 'serial_number', $3))",
+         VALUES ($1, 'node.enrolled', 'node', $2, 'success',
+                 jsonb_build_object('fingerprint_sha256', $3, 'serial_number', $4))",
     )
     .bind(node_id)
+    .bind(node_id.to_string())
     .bind(&fingerprint)
     .bind(&serial_number)
     .execute(&mut *transaction)
@@ -531,9 +532,10 @@ pub async fn heartbeat(
     .await?;
     sqlx::query(
         "INSERT INTO audit_events (actor_node_id, event_type, resource_type, resource_id, outcome)
-         VALUES ($1, 'node.heartbeat.accepted', 'node', $1, 'success')",
+         VALUES ($1, 'node.heartbeat.accepted', 'node', $2, 'success')",
     )
     .bind(node_id)
+    .bind(node_id.to_string())
     .execute(&mut *transaction)
     .await?;
     transaction.commit().await?;
@@ -583,10 +585,11 @@ pub async fn update_inventory(
     .await?;
     sqlx::query(
         "INSERT INTO audit_events (actor_node_id, event_type, resource_type, resource_id, outcome, details)
-         VALUES ($1, 'node.inventory.accepted', 'node', $1, 'success',
-                 jsonb_build_object('bytes', $2))",
+         VALUES ($1, 'node.inventory.accepted', 'node', $2, 'success',
+                 jsonb_build_object('bytes', $3))",
     )
     .bind(node_id)
+    .bind(node_id.to_string())
     .bind(serialized.len() as i64)
     .execute(&mut *transaction)
     .await?;
