@@ -11,3 +11,6 @@ FROM roles r
 JOIN permissions p ON p.resource = 'nodes' AND p.action = 'create'
 WHERE r.name = 'platform_admin'
 ON CONFLICT DO NOTHING;
+
+-- Node names are stable operator-facing identifiers and must be unique.
+CREATE UNIQUE INDEX IF NOT EXISTS idx_nodes_name_unique ON nodes (name);
