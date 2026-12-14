@@ -183,12 +183,11 @@ pub async fn issue_enrollment_token(
     let expires_at = Utc::now() + Duration::minutes(ENROLLMENT_TOKEN_MINUTES);
     let mut transaction = pool.begin().await?;
 
-    let node_status: Option<String> = sqlx::query_scalar(
-        "SELECT status FROM nodes WHERE id = $1 FOR UPDATE",
-    )
-    .bind(node_id)
-    .fetch_optional(&mut *transaction)
-    .await?;
+    let node_status: Option<String> =
+        sqlx::query_scalar("SELECT status FROM nodes WHERE id = $1 FOR UPDATE")
+            .bind(node_id)
+            .fetch_optional(&mut *transaction)
+            .await?;
     if node_status.as_deref() != Some("pending") {
         transaction.rollback().await?;
         return Err(ApiError::Conflict(
@@ -296,13 +295,29 @@ fn sign_node_csr(csr_pem: &str, node_id: Uuid) -> Result<(String, String, String
         .set_not_after(&Asn1Time::days_from_now(90).map_err(|_| ApiError::Internal)?)
         .map_err(|_| ApiError::Internal)?;
     builder
-        .append_extension(BasicConstraints::new().critical().build().map_err(|_| ApiError::Internal)?)
+        .append_extension(
+            BasicConstraints::new()
+                .critical()
+                .build()
+                .map_err(|_| ApiError::Internal)?,
+        )
         .map_err(|_| ApiError::Internal)?;
     builder
-        .append_extension(KeyUsage::new().critical().digital_signature().build().map_err(|_| ApiError::Internal)?)
+        .append_extension(
+            KeyUsage::new()
+                .critical()
+                .digital_signature()
+                .build()
+                .map_err(|_| ApiError::Internal)?,
+        )
         .map_err(|_| ApiError::Internal)?;
     builder
-        .append_extension(ExtendedKeyUsage::new().client_auth().build().map_err(|_| ApiError::Internal)?)
+        .append_extension(
+            ExtendedKeyUsage::new()
+                .client_auth()
+                .build()
+                .map_err(|_| ApiError::Internal)?,
+        )
         .map_err(|_| ApiError::Internal)?;
     builder
         .sign(&ca_key, MessageDigest::sha256())
@@ -310,7 +325,9 @@ fn sign_node_csr(csr_pem: &str, node_id: Uuid) -> Result<(String, String, String
     let certificate = builder.build();
     let fingerprint = format!(
         "{:x}",
-        certificate.digest(MessageDigest::sha256()).map_err(|_| ApiError::Internal)?
+        certificate
+            .digest(MessageDigest::sha256())
+            .map_err(|_| ApiError::Internal)?
     );
     let serial_number = certificate
         .serial_number()
@@ -348,8 +365,7 @@ pub async fn enroll_node(
     .await?
     .ok_or(ApiError::Unauthorized)?;
 
-    let (certificate_pem, fingerprint, serial_number) =
-        sign_node_csr(&request.csr_pem, node_id)?;
+    let (certificate_pem, fingerprint, serial_number) = sign_node_csr(&request.csr_pem, node_id)?;
     let not_after = Utc::now() + Duration::days(90);
     let mut transaction = pool.begin().await?;
 
@@ -368,12 +384,11 @@ pub async fn enroll_node(
         return Err(ApiError::Unauthorized);
     }
 
-    let locked_node: Option<Uuid> = sqlx::query_scalar(
-        "SELECT id FROM nodes WHERE id = $1 AND status = 'pending' FOR UPDATE",
-    )
-    .bind(node_id)
-    .fetch_optional(&mut *transaction)
-    .await?;
+    let locked_node: Option<Uuid> =
+        sqlx::query_scalar("SELECT id FROM nodes WHERE id = $1 AND status = 'pending' FOR UPDATE")
+            .bind(node_id)
+            .fetch_optional(&mut *transaction)
+            .await?;
     if locked_node != Some(node_id) {
         transaction.rollback().await?;
         return Err(ApiError::Conflict("Node is no longer pending".to_owned()));
@@ -434,10 +449,7 @@ fn verified_fingerprint(headers: &HeaderMap) -> Result<String, ApiError> {
     Ok(normalized)
 }
 
-async fn authenticated_node(
-    state: &AppState,
-    headers: &HeaderMap,
-) -> Result<Uuid, ApiError> {
+async fn authenticated_node(state: &AppState, headers: &HeaderMap) -> Result<Uuid, ApiError> {
     let pool = state.pool.as_ref().ok_or(ApiError::DatabaseNotConfigured)?;
     let fingerprint = verified_fingerprint(headers)?;
     sqlx::query_scalar(
@@ -497,9 +509,14 @@ pub async fn heartbeat(
 ) -> Result<Json<HeartbeatResponse>, ApiError> {
     if request.agent_version.trim().is_empty()
         || request.agent_version.len() > 64
-        || !request.agent_version.bytes().all(|byte| byte.is_ascii_graphic())
+        || !request
+            .agent_version
+            .bytes()
+            .all(|byte| byte.is_ascii_graphic())
     {
-        return Err(ApiError::Validation("agent_version must be 1-64 printable ASCII bytes".to_owned()));
+        return Err(ApiError::Validation(
+            "agent_version must be 1-64 printable ASCII bytes".to_owned(),
+        ));
     }
     let node_id = authenticated_node(&state, &headers).await?;
     let pool = state.pool.as_ref().ok_or(ApiError::DatabaseNotConfigured)?;
@@ -520,7 +537,10 @@ pub async fn heartbeat(
     .bind(node_id)
     .execute(pool)
     .await?;
-    Ok(Json(HeartbeatResponse { accepted: true, received_at }))
+    Ok(Json(HeartbeatResponse {
+        accepted: true,
+        received_at,
+    }))
 }
 
 /// Inventory is capped at 64 KiB and 64 top-level fields before it is persisted.
@@ -530,14 +550,21 @@ pub async fn update_inventory(
     Json(request): Json<InventoryRequest>,
 ) -> Result<Json<InventoryResponse>, ApiError> {
     let Some(fields) = request.inventory.as_object() else {
-        return Err(ApiError::Validation("inventory must be a JSON object".to_owned()));
+        return Err(ApiError::Validation(
+            "inventory must be a JSON object".to_owned(),
+        ));
     };
     if fields.len() > MAX_INVENTORY_FIELDS {
-        return Err(ApiError::Validation("inventory exceeds 64 top-level fields".to_owned()));
+        return Err(ApiError::Validation(
+            "inventory exceeds 64 top-level fields".to_owned(),
+        ));
     }
-    let serialized = serde_json::to_vec(&request.inventory).map_err(|_| ApiError::Validation("inventory is not serializable".to_owned()))?;
+    let serialized = serde_json::to_vec(&request.inventory)
+        .map_err(|_| ApiError::Validation("inventory is not serializable".to_owned()))?;
     if serialized.len() > MAX_INVENTORY_BYTES {
-        return Err(ApiError::Validation("inventory exceeds the 64 KiB limit".to_owned()));
+        return Err(ApiError::Validation(
+            "inventory exceeds the 64 KiB limit".to_owned(),
+        ));
     }
 
     let node_id = authenticated_node(&state, &headers).await?;
