@@ -222,9 +222,19 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
             .route(
                 "/v1/nodes",
                 get(nodes::list_nodes).post(nodes::create_node).route_layer(
-                    middleware::from_fn_with_state(node_gate, auth::require_permission),
+                    middleware::from_fn_with_state(node_gate.clone(), auth::require_permission),
                 ),
             )
+            .route(
+                "/v1/nodes/{id}/enrollment-tokens",
+                post(nodes::issue_enrollment_token).route_layer(middleware::from_fn_with_state(
+                    node_gate,
+                    auth::require_permission,
+                )),
+            )
+            .route("/v1/nodes/enroll", post(nodes::enroll_node))
+            .route("/v1/agent/heartbeat", post(nodes::heartbeat))
+            .route("/v1/agent/inventory", post(nodes::update_inventory))
             .route(
                 "/v1/storage/quota",
                 get(storage::get_quota).route_layer(middleware::from_fn_with_state(
