@@ -368,13 +368,13 @@ pub async fn enroll_node(
         return Err(ApiError::Unauthorized);
     }
 
-    let node_is_pending: bool = sqlx::query_scalar(
-        "SELECT EXISTS (SELECT 1 FROM nodes WHERE id = $1 AND status = 'pending' FOR UPDATE)",
+    let locked_node: Option<Uuid> = sqlx::query_scalar(
+        "SELECT id FROM nodes WHERE id = $1 AND status = 'pending' FOR UPDATE",
     )
     .bind(node_id)
-    .fetch_one(&mut *transaction)
+    .fetch_optional(&mut *transaction)
     .await?;
-    if !node_is_pending {
+    if locked_node != Some(node_id) {
         transaction.rollback().await?;
         return Err(ApiError::Conflict("Node is no longer pending".to_owned()));
     }
