@@ -27,9 +27,11 @@ known. Do not try to enable mTLS for only one path on a shared HTTPS hostname.
    `secrets/node-ca.pem`.
 3. Place the matching CA private key at `secrets/node-ca-key.pem`. This first
    implementation mounts it read-only into the API container because the API
-   signs CSRs. Keep it out of Git and PostgreSQL, restrict host permissions,
-   and isolate the deployment. A separate signer/HSM integration is still
-   future hardening.
+   signs CSRs. The API runs as UID 10001: make the file owned by that UID and
+   mode 0400 (for example, `chown 10001:10001 secrets/node-ca-key.pem && chmod
+   0400 secrets/node-ca-key.pem`). The `secrets/` directory is excluded from
+   Git and the Docker build context. A separate signer/HSM integration is
+   still future hardening.
 4. Ensure inbound TCP 80/443 and UDP 443 are routed to Caddy.
 5. Start with `docker compose up -d --build` and inspect Caddy logs for
    successful automatic HTTPS certificate provisioning.
