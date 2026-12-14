@@ -246,7 +246,6 @@ pub fn send_inventory(
     Ok(response.json()?)
 }
 
-
 #[cfg(test)]
 mod tests {
     use super::{api_url, validate_https_endpoint, AgentProtocolError};
