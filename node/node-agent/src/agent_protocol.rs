@@ -1,6 +1,6 @@
 use std::{
     fs::{self, OpenOptions},
-    io::{self, Read, Write},
+    io::{self, Write},
     path::{Path, PathBuf},
     time::Duration,
 };
@@ -100,8 +100,7 @@ fn api_url(base: &str, path: &str) -> String {
 fn read_enrollment_token() -> Result<String, AgentProtocolError> {
     let mut token = String::new();
     io::stdin()
-        .take(256)
-        .read_to_string(&mut token)
+        .read_line(&mut token)
         .map_err(|_| AgentProtocolError::TokenInput)?;
     let token = token.trim().to_owned();
     if token.len() != 64 || !token.bytes().all(|byte| byte.is_ascii_hexdigit()) {
@@ -120,6 +119,7 @@ pub fn enroll(
     let csr_path = identity_dir.join("node.csr.pem");
     let key_path = identity_dir.join("node-private-key.pem");
     let csr_pem = fs::read_to_string(&csr_path)?;
+    ensure_private_key_permissions(&key_path)?;
     let key_pem = fs::read(&key_path)?;
     let private_key = PKey::private_key_from_pem(&key_pem)
         .map_err(|_| AgentProtocolError::InvalidIdentity("private key"))?;
@@ -176,6 +176,23 @@ pub fn enroll(
         serial_number: enrollment.serial_number,
         not_after: enrollment.not_after,
     })
+}
+
+#[cfg(unix)]
+fn ensure_private_key_permissions(path: &Path) -> Result<(), AgentProtocolError> {
+    use std::os::unix::fs::PermissionsExt;
+    let metadata = fs::metadata(path)?;
+    if metadata.permissions().mode() & 0o077 != 0 {
+        return Err(AgentProtocolError::InvalidIdentity(
+            "private key permissions must be owner-only (0600)",
+        ));
+    }
+    Ok(())
+}
+
+#[cfg(not(unix))]
+fn ensure_private_key_permissions(_path: &Path) -> Result<(), AgentProtocolError> {
+    Ok(())
 }
 
 fn authenticated_client(
