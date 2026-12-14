@@ -469,12 +469,11 @@ async fn authenticated_node(state: &AppState, headers: &HeaderMap) -> Result<Uui
 }
 
 async fn record_agent_message(
-    pool: &sqlx::PgPool,
+    transaction: &mut sqlx::Transaction<'_, sqlx::Postgres>,
     node_id: Uuid,
     message_id: Uuid,
     message_type: &str,
 ) -> Result<DateTime<Utc>, ApiError> {
-    let mut transaction = pool.begin().await?;
     let inserted: Option<Uuid> = sqlx::query_scalar(
         "INSERT INTO node_agent_messages (node_id, message_id, message_type)
          VALUES ($1, $2, $3)
@@ -484,10 +483,9 @@ async fn record_agent_message(
     .bind(node_id)
     .bind(message_id)
     .bind(message_type)
-    .fetch_optional(&mut *transaction)
+    .fetch_optional(&mut **transaction)
     .await?;
     if inserted.is_none() {
-        transaction.rollback().await?;
         return Err(ApiError::Conflict("Replayed agent message ID".to_owned()));
     }
     let received_at: DateTime<Utc> = sqlx::query_scalar(
@@ -495,9 +493,8 @@ async fn record_agent_message(
     )
     .bind(node_id)
     .bind(message_id)
-    .fetch_one(&mut *transaction)
+    .fetch_one(&mut **transaction)
     .await?;
-    transaction.commit().await?;
     Ok(received_at)
 }
 
@@ -520,7 +517,9 @@ pub async fn heartbeat(
     }
     let node_id = authenticated_node(&state, &headers).await?;
     let pool = state.pool.as_ref().ok_or(ApiError::DatabaseNotConfigured)?;
-    let received_at = record_agent_message(pool, node_id, request.message_id, "heartbeat").await?;
+    let mut transaction = pool.begin().await?;
+    let received_at =
+        record_agent_message(&mut transaction, node_id, request.message_id, "heartbeat").await?;
     sqlx::query(
         "UPDATE nodes SET last_seen_at = $2, agent_version = $3, updated_at = NOW()
          WHERE id = $1 AND status = 'active'",
@@ -528,15 +527,16 @@ pub async fn heartbeat(
     .bind(node_id)
     .bind(received_at)
     .bind(request.agent_version)
-    .execute(pool)
+    .execute(&mut *transaction)
     .await?;
     sqlx::query(
         "INSERT INTO audit_events (actor_node_id, event_type, resource_type, resource_id, outcome)
          VALUES ($1, 'node.heartbeat.accepted', 'node', $1, 'success')",
     )
     .bind(node_id)
-    .execute(pool)
+    .execute(&mut *transaction)
     .await?;
+    transaction.commit().await?;
     Ok(Json(HeartbeatResponse {
         accepted: true,
         received_at,
@@ -569,7 +569,9 @@ pub async fn update_inventory(
 
     let node_id = authenticated_node(&state, &headers).await?;
     let pool = state.pool.as_ref().ok_or(ApiError::DatabaseNotConfigured)?;
-    let received_at = record_agent_message(pool, node_id, request.message_id, "inventory").await?;
+    let mut transaction = pool.begin().await?;
+    let received_at =
+        record_agent_message(&mut transaction, node_id, request.message_id, "inventory").await?;
     sqlx::query(
         "UPDATE nodes SET inventory = $2, last_seen_at = $3, updated_at = NOW()
          WHERE id = $1 AND status = 'active'",
@@ -577,7 +579,7 @@ pub async fn update_inventory(
     .bind(node_id)
     .bind(request.inventory)
     .bind(received_at)
-    .execute(pool)
+    .execute(&mut *transaction)
     .await?;
     sqlx::query(
         "INSERT INTO audit_events (actor_node_id, event_type, resource_type, resource_id, outcome, details)
@@ -586,8 +588,9 @@ pub async fn update_inventory(
     )
     .bind(node_id)
     .bind(serialized.len() as i64)
-    .execute(pool)
+    .execute(&mut *transaction)
     .await?;
+    transaction.commit().await?;
     Ok(Json(InventoryResponse {
         accepted: true,
         received_at,
