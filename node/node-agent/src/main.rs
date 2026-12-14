@@ -10,13 +10,27 @@ pub mod storage_allocation;
 pub mod storage_capacity;
 pub mod storage_preflight;
 
-use std::env;
+use std::{env, path::PathBuf};
 
 use identity::IdentityConfig;
 use inventory::HostInventory;
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {
     let arguments: Vec<String> = env::args().collect();
+    if arguments
+        .get(1)
+        .is_some_and(|argument| argument == "--generate-identity")
+    {
+        if arguments.len() != 4 {
+            eprintln!("usage: cloudforge-node-agent --generate-identity <node-uuid> <output-directory>");
+            std::process::exit(64);
+        }
+        let node_id: uuid::Uuid = arguments[2].parse()?;
+        let generated = identity::generate_identity(node_id, &PathBuf::from(&arguments[3]))?;
+        println!("{}", serde_json::to_string_pretty(&generated)?);
+        return Ok(());
+    }
+
     if arguments
         .get(1)
         .is_some_and(|argument| argument == "--runtime-profile")
