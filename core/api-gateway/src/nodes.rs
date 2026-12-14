@@ -251,7 +251,7 @@ fn sign_node_csr(csr_pem: &str, node_id: Uuid) -> Result<(String, String, String
         .subject_name()
         .entries_by_nid(openssl::nid::Nid::COMMONNAME)
         .next()
-        .and_then(|entry| entry.data().as_utf8().ok())
+        .and_then(|entry| entry.data().to_string().ok())
         .map(|value| value.to_string());
     if common_name.as_deref() != Some(node_id.to_string().as_str()) {
         return Err(ApiError::Validation(
@@ -271,7 +271,16 @@ fn sign_node_csr(csr_pem: &str, node_id: Uuid) -> Result<(String, String, String
         &std::fs::read(key_path).map_err(|_| ApiError::BootstrapDisabled)?,
     )
     .map_err(|_| ApiError::BootstrapDisabled)?;
-    if !ca_cert.check_private_key(&ca_key).unwrap_or(false) {
+    let certificate_public_key = ca_cert
+        .public_key()
+        .map_err(|_| ApiError::BootstrapDisabled)?;
+    let signer_public_key = ca_key
+        .public_key_to_der()
+        .map_err(|_| ApiError::BootstrapDisabled)?;
+    let certificate_public_key = certificate_public_key
+        .public_key_to_der()
+        .map_err(|_| ApiError::BootstrapDisabled)?;
+    if signer_public_key != certificate_public_key {
         return Err(ApiError::BootstrapDisabled);
     }
 
@@ -294,11 +303,13 @@ fn sign_node_csr(csr_pem: &str, node_id: Uuid) -> Result<(String, String, String
     builder
         .set_pubkey(&public_key)
         .map_err(|_| ApiError::Internal)?;
+    let not_before = Asn1Time::days_from_now(0).map_err(|_| ApiError::Internal)?;
+    let not_after = Asn1Time::days_from_now(90).map_err(|_| ApiError::Internal)?;
     builder
-        .set_not_before(&Asn1Time::days_from_now(0).map_err(|_| ApiError::Internal)?)
+        .set_not_before(&not_before)
         .map_err(|_| ApiError::Internal)?;
     builder
-        .set_not_after(&Asn1Time::days_from_now(90).map_err(|_| ApiError::Internal)?)
+        .set_not_after(&not_after)
         .map_err(|_| ApiError::Internal)?;
     builder
         .append_extension(
@@ -329,12 +340,14 @@ fn sign_node_csr(csr_pem: &str, node_id: Uuid) -> Result<(String, String, String
         .sign(&ca_key, MessageDigest::sha256())
         .map_err(|_| ApiError::Internal)?;
     let certificate = builder.build();
-    let fingerprint = format!(
-        "{:x}",
-        certificate
-            .digest(MessageDigest::sha256())
-            .map_err(|_| ApiError::Internal)?
-    );
+    let digest = certificate
+        .digest(MessageDigest::sha256())
+        .map_err(|_| ApiError::Internal)?;
+    let fingerprint = digest
+        .as_ref()
+        .iter()
+        .map(|byte| format!("{byte:02x}"))
+        .collect::<String>();
     let serial_number = certificate
         .serial_number()
         .to_bn()
