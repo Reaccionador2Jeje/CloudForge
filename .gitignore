@@ -12,3 +12,6 @@
 .wrangler/
 .dev.vars*
 !.dev.vars.example
+
+# Operator CA material and node credentials
+secrets/
