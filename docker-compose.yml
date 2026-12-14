@@ -6,7 +6,7 @@ services:
     environment:
       POSTGRES_DB: cloudforge
       POSTGRES_USER: cloudforge
-      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-cloudforge-dev-only}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}
     volumes:
       - cloudforge-postgres-data:/var/lib/postgresql/data
     healthcheck:
@@ -27,20 +27,47 @@ services:
       CLOUDFORGE_HOST: 0.0.0.0
       CLOUDFORGE_PORT: 8080
       CLOUDFORGE_DATABASE_MAX_CONNECTIONS: ${CLOUDFORGE_DATABASE_MAX_CONNECTIONS:-5}
-      DATABASE_URL: postgres://cloudforge:${POSTGRES_PASSWORD:-cloudforge-dev-only}@postgres:5432/cloudforge
+      DATABASE_URL: postgres://cloudforge:${POSTGRES_PASSWORD}@postgres:5432/cloudforge
       CLOUDFORGE_BOOTSTRAP_TOKEN: ${CLOUDFORGE_BOOTSTRAP_TOKEN:-}
       RUST_LOG: ${RUST_LOG:-info}
-    ports:
-      - "127.0.0.1:8080:8080"
+    expose:
+      - "8080"
     depends_on:
       postgres:
         condition: service_healthy
     networks:
       - cloudforge-private
 
+  caddy:
+    image: caddy:2-alpine
+    container_name: cloudforge-caddy
+    restart: unless-stopped
+    environment:
+      CLOUDFORGE_API_DOMAIN: ${CLOUDFORGE_API_DOMAIN:?Set CLOUDFORGE_API_DOMAIN in .env}
+      CLOUDFORGE_AGENT_DOMAIN: ${CLOUDFORGE_AGENT_DOMAIN:?Set CLOUDFORGE_AGENT_DOMAIN in .env}
+      CLOUDFORGE_TLS_EMAIL: ${CLOUDFORGE_TLS_EMAIL:?Set CLOUDFORGE_TLS_EMAIL in .env}
+    ports:
+      - "80:80"
+      - "443:443"
+      - "443:443/udp"
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - ./secrets/node-ca.pem:/etc/caddy/pki/node-ca.pem:ro
+      - cloudforge-caddy-data:/data
+      - cloudforge-caddy-config:/config
+    depends_on:
+      - api
+    networks:
+      - cloudforge-private
+      - cloudforge-public
+
 volumes:
   cloudforge-postgres-data:
+  cloudforge-caddy-data:
+  cloudforge-caddy-config:
 
 networks:
   cloudforge-private:
+    internal: true
+  cloudforge-public:
     driver: bridge
