@@ -10,7 +10,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use uuid::Uuid;
 
-use crate::{identity, inventory::HostInventory};
+use crate::inventory::HostInventory;
 
 #[derive(Debug, thiserror::Error)]
 pub enum AgentProtocolError {
@@ -50,7 +50,7 @@ struct HeartbeatRequest {
 }
 
 #[derive(Debug, Deserialize, Serialize)]
-struct HeartbeatResponse {
+pub struct HeartbeatResponse {
     accepted: bool,
     received_at: String,
 }
@@ -62,7 +62,7 @@ struct InventoryRequest {
 }
 
 #[derive(Debug, Deserialize, Serialize)]
-struct InventoryResponse {
+pub struct InventoryResponse {
     accepted: bool,
     received_at: String,
     bytes: usize,
