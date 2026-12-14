@@ -15,7 +15,7 @@ services:
       timeout: 3s
       retries: 10
     networks:
-      - cloudforge-private
+      - cloudforge-db
 
   api:
     build:
@@ -41,7 +41,8 @@ services:
       postgres:
         condition: service_healthy
     networks:
-      - cloudforge-private
+      - cloudforge-db
+      - cloudforge-proxy
 
   caddy:
     image: caddy:2-alpine
@@ -63,7 +64,7 @@ services:
     depends_on:
       - api
     networks:
-      - cloudforge-private
+      - cloudforge-proxy
       - cloudforge-public
 
 volumes:
@@ -72,7 +73,9 @@ volumes:
   cloudforge-caddy-config:
 
 networks:
-  cloudforge-private:
+  cloudforge-db:
+    internal: true
+  cloudforge-proxy:
     internal: true
   cloudforge-public:
     driver: bridge
