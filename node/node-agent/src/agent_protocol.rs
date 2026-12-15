@@ -195,24 +195,63 @@ fn ensure_private_key_permissions(_path: &Path) -> Result<(), AgentProtocolError
     Ok(())
 }
 
-fn authenticated_client(
-    control_plane_url: &str,
-    certificate_path: &Path,
-    private_key_path: &Path,
-) -> Result<reqwest::blocking::Client, AgentProtocolError> {
-    validate_https_endpoint(control_plane_url)?;
-    let certificate = fs::read(certificate_path)?;
-    let private_key = fs::read(private_key_path)?;
-    let mut identity_pem = certificate;
-    identity_pem.extend_from_slice(b"\n");
-    identity_pem.extend_from_slice(&private_key);
-    let identity = reqwest::Identity::from_pem(&identity_pem)
-        .map_err(|_| AgentProtocolError::InvalidIdentity("client certificate/private key pair"))?;
+pub struct AgentSession {
+    client: reqwest::blocking::Client,
+    agent_url: String,
+}
 
-    Ok(reqwest::blocking::Client::builder()
-        .identity(identity)
-        .timeout(Duration::from_secs(20))
-        .build()?)
+impl AgentSession {
+    pub fn connect(
+        agent_url: &str,
+        certificate_path: &Path,
+        private_key_path: &Path,
+    ) -> Result<Self, AgentProtocolError> {
+        validate_https_endpoint(agent_url)?;
+        ensure_private_key_permissions(private_key_path)?;
+        let certificate = fs::read(certificate_path)?;
+        let private_key = fs::read(private_key_path)?;
+        let mut identity_pem = certificate;
+        identity_pem.extend_from_slice(b"\\n");
+        identity_pem.extend_from_slice(&private_key);
+        let identity = reqwest::Identity::from_pem(&identity_pem)
+            .map_err(|_| AgentProtocolError::InvalidIdentity("client certificate/private key pair"))?;
+        let client = reqwest::blocking::Client::builder()
+            .identity(identity)
+            .timeout(Duration::from_secs(20))
+            .build()?;
+        Ok(Self { client, agent_url: agent_url.trim_end_matches('/').to_owned() })
+    }
+
+    pub fn heartbeat(&self, agent_version: &str) -> Result<HeartbeatResponse, AgentProtocolError> {
+        if agent_version.is_empty()
+            || agent_version.len() > 64
+            || !agent_version.bytes().all(|byte| byte.is_ascii_graphic())
+        {
+            return Err(AgentProtocolError::InvalidIdentity(
+                "agent version must be 1-64 printable ASCII bytes",
+            ));
+        }
+        let response = self.client
+            .post(api_url(&self.agent_url, "/v1/agent/heartbeat"))
+            .json(&HeartbeatRequest { message_id: Uuid::new_v4(), agent_version: agent_version.to_owned() })
+            .send()?;
+        if !response.status().is_success() {
+            return Err(AgentProtocolError::HttpStatus(response.status()));
+        }
+        Ok(response.json()?)
+    }
+
+    pub fn inventory(&self) -> Result<InventoryResponse, AgentProtocolError> {
+        let inventory = serde_json::to_value(HostInventory::collect())?;
+        let response = self.client
+            .post(api_url(&self.agent_url, "/v1/agent/inventory"))
+            .json(&InventoryRequest { message_id: Uuid::new_v4(), inventory })
+            .send()?;
+        if !response.status().is_success() {
+            return Err(AgentProtocolError::HttpStatus(response.status()));
+        }
+        Ok(response.json()?)
+    }
 }
 
 pub fn send_heartbeat(
@@ -221,26 +260,7 @@ pub fn send_heartbeat(
     private_key_path: &Path,
     agent_version: &str,
 ) -> Result<HeartbeatResponse, AgentProtocolError> {
-    if agent_version.is_empty()
-        || agent_version.len() > 64
-        || !agent_version.bytes().all(|byte| byte.is_ascii_graphic())
-    {
-        return Err(AgentProtocolError::InvalidIdentity(
-            "agent version must be 1-64 printable ASCII bytes",
-        ));
-    }
-    let client = authenticated_client(agent_url, certificate_path, private_key_path)?;
-    let response = client
-        .post(api_url(agent_url, "/v1/agent/heartbeat"))
-        .json(&HeartbeatRequest {
-            message_id: Uuid::new_v4(),
-            agent_version: agent_version.to_owned(),
-        })
-        .send()?;
-    if !response.status().is_success() {
-        return Err(AgentProtocolError::HttpStatus(response.status()));
-    }
-    Ok(response.json()?)
+    AgentSession::connect(agent_url, certificate_path, private_key_path)?.heartbeat(agent_version)
 }
 
 pub fn send_inventory(
@@ -248,19 +268,7 @@ pub fn send_inventory(
     certificate_path: &Path,
     private_key_path: &Path,
 ) -> Result<InventoryResponse, AgentProtocolError> {
-    let client = authenticated_client(agent_url, certificate_path, private_key_path)?;
-    let inventory = serde_json::to_value(HostInventory::collect())?;
-    let response = client
-        .post(api_url(agent_url, "/v1/agent/inventory"))
-        .json(&InventoryRequest {
-            message_id: Uuid::new_v4(),
-            inventory,
-        })
-        .send()?;
-    if !response.status().is_success() {
-        return Err(AgentProtocolError::HttpStatus(response.status()));
-    }
-    Ok(response.json()?)
+    AgentSession::connect(agent_url, certificate_path, private_key_path)?.inventory()
 }
 
 #[cfg(test)]
