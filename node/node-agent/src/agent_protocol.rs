@@ -211,7 +211,7 @@ impl AgentSession {
         let certificate = fs::read(certificate_path)?;
         let private_key = fs::read(private_key_path)?;
         let mut identity_pem = certificate;
-        identity_pem.extend_from_slice(b"\\n");
+        identity_pem.extend_from_slice(b"\n");
         identity_pem.extend_from_slice(&private_key);
         let identity = reqwest::Identity::from_pem(&identity_pem)
             .map_err(|_| AgentProtocolError::InvalidIdentity("client certificate/private key pair"))?;
