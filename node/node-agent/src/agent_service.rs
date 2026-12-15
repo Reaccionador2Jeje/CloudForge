@@ -33,7 +33,9 @@ fn validate_intervals(heartbeat_seconds: u64, inventory_seconds: u64) -> Result<
         return Err("heartbeat interval must be between 5 and 86400 seconds");
     }
     if !(heartbeat_seconds..=86_400).contains(&inventory_seconds) {
-        return Err("inventory interval must be at least the heartbeat interval and at most 86400 seconds");
+        return Err(
+            "inventory interval must be at least the heartbeat interval and at most 86400 seconds",
+        );
     }
     Ok(())
 }
@@ -74,7 +76,10 @@ pub fn run(
                 Err(error) => {
                     heartbeat_failures = heartbeat_failures.saturating_add(1);
                     let delay = retry_delay(heartbeat_failures - 1);
-                    eprintln!("heartbeat failed: {error}; retrying in {}s", delay.as_secs());
+                    eprintln!(
+                        "heartbeat failed: {error}; retrying in {}s",
+                        delay.as_secs()
+                    );
                     next_heartbeat = Instant::now() + delay;
                 }
             }
@@ -83,14 +88,20 @@ pub fn run(
         if !stopping.load(Ordering::SeqCst) && Instant::now() >= next_inventory {
             match session.inventory() {
                 Ok(response) => {
-                    println!("inventory accepted: {} bytes at {}", response.bytes, response.received_at);
+                    println!(
+                        "inventory accepted: {} bytes at {}",
+                        response.bytes, response.received_at
+                    );
                     inventory_failures = 0;
                     next_inventory = Instant::now() + inventory_interval;
                 }
                 Err(error) => {
                     inventory_failures = inventory_failures.saturating_add(1);
                     let delay = retry_delay(inventory_failures - 1);
-                    eprintln!("inventory failed: {error}; retrying in {}s", delay.as_secs());
+                    eprintln!(
+                        "inventory failed: {error}; retrying in {}s",
+                        delay.as_secs()
+                    );
                     next_inventory = Instant::now() + delay;
                 }
             }
