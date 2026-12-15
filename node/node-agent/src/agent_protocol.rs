@@ -213,13 +213,17 @@ impl AgentSession {
         let mut identity_pem = certificate;
         identity_pem.extend_from_slice(b"\n");
         identity_pem.extend_from_slice(&private_key);
-        let identity = reqwest::Identity::from_pem(&identity_pem)
-            .map_err(|_| AgentProtocolError::InvalidIdentity("client certificate/private key pair"))?;
+        let identity = reqwest::Identity::from_pem(&identity_pem).map_err(|_| {
+            AgentProtocolError::InvalidIdentity("client certificate/private key pair")
+        })?;
         let client = reqwest::blocking::Client::builder()
             .identity(identity)
             .timeout(Duration::from_secs(20))
             .build()?;
-        Ok(Self { client, agent_url: agent_url.trim_end_matches('/').to_owned() })
+        Ok(Self {
+            client,
+            agent_url: agent_url.trim_end_matches('/').to_owned(),
+        })
     }
 
     pub fn heartbeat(&self, agent_version: &str) -> Result<HeartbeatResponse, AgentProtocolError> {
@@ -231,9 +235,13 @@ impl AgentSession {
                 "agent version must be 1-64 printable ASCII bytes",
             ));
         }
-        let response = self.client
+        let response = self
+            .client
             .post(api_url(&self.agent_url, "/v1/agent/heartbeat"))
-            .json(&HeartbeatRequest { message_id: Uuid::new_v4(), agent_version: agent_version.to_owned() })
+            .json(&HeartbeatRequest {
+                message_id: Uuid::new_v4(),
+                agent_version: agent_version.to_owned(),
+            })
             .send()?;
         if !response.status().is_success() {
             return Err(AgentProtocolError::HttpStatus(response.status()));
@@ -243,9 +251,13 @@ impl AgentSession {
 
     pub fn inventory(&self) -> Result<InventoryResponse, AgentProtocolError> {
         let inventory = serde_json::to_value(HostInventory::collect())?;
-        let response = self.client
+        let response = self
+            .client
             .post(api_url(&self.agent_url, "/v1/agent/inventory"))
-            .json(&InventoryRequest { message_id: Uuid::new_v4(), inventory })
+            .json(&InventoryRequest {
+                message_id: Uuid::new_v4(),
+                inventory,
+            })
             .send()?;
         if !response.status().is_success() {
             return Err(AgentProtocolError::HttpStatus(response.status()));
