@@ -1,4 +1,5 @@
 mod agent_protocol;
+mod agent_service;
 mod compute;
 pub mod domain_xml;
 mod identity;
@@ -30,6 +31,24 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         eprintln!("Paste the one-time enrollment token, then press Enter:");
         let result = agent_protocol::enroll(node_id, &arguments[3], &PathBuf::from(&arguments[4]))?;
         println!("{}", serde_json::to_string_pretty(&result)?);
+        return Ok(());
+    }
+
+    if arguments.get(1).is_some_and(|argument| argument == "--run-agent") {
+        if !(6..=8).contains(&arguments.len()) {
+            eprintln!("usage: cloudforge-node-agent --run-agent <agent-https-url> <client-cert.pem> <private-key.pem> <agent-version> [heartbeat-seconds] [inventory-seconds]");
+            std::process::exit(64);
+        }
+        let heartbeat_seconds = arguments.get(6).map(|value| value.parse()).transpose()?.unwrap_or(30_u64);
+        let inventory_seconds = arguments.get(7).map(|value| value.parse()).transpose()?.unwrap_or(300_u64);
+        agent_service::run(
+            &arguments[2],
+            &PathBuf::from(&arguments[3]),
+            &PathBuf::from(&arguments[4]),
+            &arguments[5],
+            heartbeat_seconds,
+            inventory_seconds,
+        )?;
         return Ok(());
     }
 
