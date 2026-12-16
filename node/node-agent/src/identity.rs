@@ -1,4 +1,17 @@
-use std::{env, fs, path::PathBuf};
+use std::{
+    env, fs,
+    fs::OpenOptions,
+    io::Write,
+    path::{Path, PathBuf},
+};
+
+use openssl::{
+    hash::MessageDigest,
+    nid::Nid,
+    pkey::PKey,
+    rsa::Rsa,
+    x509::{X509NameBuilder, X509ReqBuilder},
+};
 
 use uuid::Uuid;
 
@@ -23,6 +36,103 @@ pub enum IdentityConfigError {
     InvalidIdentityFile(&'static str),
     #[error("node private key permissions are too broad; use owner-only access")]
     InsecurePrivateKeyPermissions,
+    #[error("identity generation failed: {0}")]
+    Generation(String),
+}
+
+#[derive(Debug, serde::Serialize)]
+pub struct GeneratedIdentity {
+    pub node_id: Uuid,
+    pub private_key_path: PathBuf,
+    pub csr_path: PathBuf,
+    pub private_key_permissions: &'static str,
+}
+
+/// Generates a local RSA key and CSR. The private key is written once with
+/// owner-only permissions and is never returned or sent to the control plane.
+pub fn generate_identity(
+    node_id: Uuid,
+    output_dir: &Path,
+) -> Result<GeneratedIdentity, IdentityConfigError> {
+    fs::create_dir_all(output_dir)
+        .map_err(|error| IdentityConfigError::Generation(error.to_string()))?;
+
+    let rsa =
+        Rsa::generate(3072).map_err(|error| IdentityConfigError::Generation(error.to_string()))?;
+    let private_key =
+        PKey::from_rsa(rsa).map_err(|error| IdentityConfigError::Generation(error.to_string()))?;
+
+    let mut subject = X509NameBuilder::new()
+        .map_err(|error| IdentityConfigError::Generation(error.to_string()))?;
+    subject
+        .append_entry_by_nid(Nid::COMMONNAME, &node_id.to_string())
+        .map_err(|error| IdentityConfigError::Generation(error.to_string()))?;
+    let subject = subject.build();
+
+    let mut request = X509ReqBuilder::new()
+        .map_err(|error| IdentityConfigError::Generation(error.to_string()))?;
+    request
+        .set_version(0)
+        .map_err(|error| IdentityConfigError::Generation(error.to_string()))?;
+    request
+        .set_subject_name(&subject)
+        .map_err(|error| IdentityConfigError::Generation(error.to_string()))?;
+    request
+        .set_pubkey(&private_key)
+        .map_err(|error| IdentityConfigError::Generation(error.to_string()))?;
+    request
+        .sign(&private_key, MessageDigest::sha256())
+        .map_err(|error| IdentityConfigError::Generation(error.to_string()))?;
+    let csr_pem = request
+        .build()
+        .to_pem()
+        .map_err(|error| IdentityConfigError::Generation(error.to_string()))?;
+    let key_pem = private_key
+        .private_key_to_pem_pkcs8()
+        .map_err(|error| IdentityConfigError::Generation(error.to_string()))?;
+
+    let private_key_path = output_dir.join("node-private-key.pem");
+    let csr_path = output_dir.join("node.csr.pem");
+    write_private_key(&private_key_path, &key_pem)?;
+    let mut csr_file = OpenOptions::new()
+        .write(true)
+        .create_new(true)
+        .open(&csr_path)
+        .map_err(|error| IdentityConfigError::Generation(error.to_string()))?;
+    csr_file
+        .write_all(&csr_pem)
+        .map_err(|error| IdentityConfigError::Generation(error.to_string()))?;
+
+    Ok(GeneratedIdentity {
+        node_id,
+        private_key_path,
+        csr_path,
+        private_key_permissions: "0600",
+    })
+}
+
+#[cfg(unix)]
+fn write_private_key(path: &Path, pem: &[u8]) -> Result<(), IdentityConfigError> {
+    use std::os::unix::fs::OpenOptionsExt;
+    let mut file = OpenOptions::new()
+        .write(true)
+        .create_new(true)
+        .mode(0o600)
+        .open(path)
+        .map_err(|error| IdentityConfigError::Generation(error.to_string()))?;
+    file.write_all(pem)
+        .map_err(|error| IdentityConfigError::Generation(error.to_string()))
+}
+
+#[cfg(not(unix))]
+fn write_private_key(path: &Path, pem: &[u8]) -> Result<(), IdentityConfigError> {
+    let mut file = OpenOptions::new()
+        .write(true)
+        .create_new(true)
+        .open(path)
+        .map_err(|error| IdentityConfigError::Generation(error.to_string()))?;
+    file.write_all(pem)
+        .map_err(|error| IdentityConfigError::Generation(error.to_string()))
 }
 
 impl IdentityConfig {

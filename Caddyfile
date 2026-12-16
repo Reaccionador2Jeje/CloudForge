@@ -1,0 +1,31 @@
+{
+	email {$CLOUDFORGE_TLS_EMAIL}
+}
+
+# Human/control-plane API: normal HTTPS, no client certificate requirement.
+{$CLOUDFORGE_API_DOMAIN} {
+	encode zstd gzip
+	reverse_proxy api:8080
+}
+
+# Dedicated agent hostname: every TLS connection must present a certificate
+# issued by the operator-managed node CA. Never share this hostname with users.
+{$CLOUDFORGE_AGENT_DOMAIN} {
+	tls {
+		client_auth {
+			mode require_and_verify
+			trusted_ca_cert_file /etc/caddy/pki/node-ca.pem
+		}
+	}
+
+	encode zstd gzip
+	reverse_proxy api:8080 {
+		# Strip any client-supplied identity headers before setting verified values.
+		header_up -X-CloudForge-Verified-Client-Fingerprint
+		header_up -X-CloudForge-Verified-Client-Subject
+		header_up -X-CloudForge-Verified-Client-Serial
+		header_up X-CloudForge-Verified-Client-Fingerprint {http.request.tls.client.fingerprint}
+		header_up X-CloudForge-Verified-Client-Subject {http.request.tls.client.subject}
+		header_up X-CloudForge-Verified-Client-Serial {http.request.tls.client.serial}
+	}
+}

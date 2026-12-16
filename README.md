@@ -403,3 +403,28 @@ CloudForge's product direction is real, multi-workload hosting on trusted comput
 See the [Hosting Platform Charter](docs/hosting-platform.md) for workload scope, security principles, current implementation truth, and delivery roadmap.
 
 **Current reality:** the API and console are control-plane foundations. VM/container provisioning, trusted remote nodes, physical storage allocation, and tenant-isolated networking are not yet operational. A metadata record is not a running server.
+
+## CloudForge CLI
+
+The Rust command-line client lives in `cli/cloudforge-cli` and builds the
+`cloudforge` executable:
+
+```bash
+cargo run -p cloudforge-cli -- --help
+cargo run -p cloudforge-cli -- --api-url http://127.0.0.1:8080 status
+cargo run -p cloudforge-cli -- login --email operator@example.com
+cargo run -p cloudforge-cli -- whoami
+cargo run -p cloudforge-cli -- system info
+cargo run -p cloudforge-cli -- system components
+cargo run -p cloudforge-cli -- instances list
+cargo run -p cloudforge-cli -- nodes list
+cargo run -p cloudforge-cli -- logout
+```
+
+The API URL can also be supplied through `CLOUDFORGE_API_URL`. The CLI stores
+its API URL and bearer session in the operating system's user configuration
+directory; on Unix, the configuration file is restricted to owner read/write
+permissions. Password input is hidden and is not saved. The CLI only exposes
+operations backed by routes currently present in the API Gateway. Instance and
+node listing require a valid account session and the corresponding RBAC
+permissions. The CLI does not provision or start virtual machines.

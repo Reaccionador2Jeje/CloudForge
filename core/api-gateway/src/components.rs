@@ -56,7 +56,7 @@ fn component_catalog() -> Vec<ComponentStatus> {
         ComponentStatus { id: "billing", name: "Usage and Billing", state: "planned", scope: "control-plane", description: "Usage metering and optional cost allocation; no payment system is enabled." },
         ComponentStatus { id: "api-docs", name: "API Documentation", state: "planned", scope: "developer-experience", description: "Versioned OpenAPI contract, examples, and compatibility policy." },
         ComponentStatus { id: "mobile-client", name: "Mobile Client", state: "planned", scope: "client", description: "Cross-platform Flutter management client." },
-        ComponentStatus { id: "cli", name: "Command-Line Client", state: "planned", scope: "client", description: "Scriptable operator CLI with secure credential handling." },
+        ComponentStatus { id: "cli", name: "Command-Line Client", state: "available", scope: "client", description: "Rust CLI with bearer-session login, health checks, system information, and authenticated instance and node listing." },
         ComponentStatus { id: "plugin-system", name: "Provider Plugin System", state: "planned", scope: "extensibility", description: "Stable provider interfaces, capability negotiation, and compatibility checks." },
     ]
 }

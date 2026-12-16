@@ -1,21 +1,119 @@
+mod agent_protocol;
+mod agent_service;
 mod compute;
 pub mod domain_xml;
 mod identity;
 mod inventory;
-mod runtime;
+mod providers;
 pub mod provisioning;
+mod runtime;
 pub mod storage;
 pub mod storage_allocation;
 pub mod storage_capacity;
 pub mod storage_preflight;
 
-use std::env;
+use std::{env, path::PathBuf};
 
 use identity::IdentityConfig;
 use inventory::HostInventory;
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {
     let arguments: Vec<String> = env::args().collect();
+    if arguments
+        .get(1)
+        .is_some_and(|argument| argument == "--enroll")
+    {
+        if arguments.len() != 5 {
+            eprintln!("usage: cloudforge-node-agent --enroll <node-uuid> <control-plane-https-url> <identity-directory>");
+            std::process::exit(64);
+        }
+        let node_id: uuid::Uuid = arguments[2].parse()?;
+        eprintln!("Paste the one-time enrollment token, then press Enter:");
+        let result = agent_protocol::enroll(node_id, &arguments[3], &PathBuf::from(&arguments[4]))?;
+        println!("{}", serde_json::to_string_pretty(&result)?);
+        return Ok(());
+    }
+
+    if arguments
+        .get(1)
+        .is_some_and(|argument| argument == "--run-agent")
+    {
+        if !(6..=8).contains(&arguments.len()) {
+            eprintln!("usage: cloudforge-node-agent --run-agent <agent-https-url> <client-cert.pem> <private-key.pem> <agent-version> [heartbeat-seconds] [inventory-seconds]");
+            std::process::exit(64);
+        }
+        let heartbeat_seconds = arguments
+            .get(6)
+            .map(|value| value.parse())
+            .transpose()?
+            .unwrap_or(30_u64);
+        let inventory_seconds = arguments
+            .get(7)
+            .map(|value| value.parse())
+            .transpose()?
+            .unwrap_or(300_u64);
+        agent_service::run(
+            &arguments[2],
+            &PathBuf::from(&arguments[3]),
+            &PathBuf::from(&arguments[4]),
+            &arguments[5],
+            heartbeat_seconds,
+            inventory_seconds,
+        )?;
+        return Ok(());
+    }
+
+    if arguments
+        .get(1)
+        .is_some_and(|argument| argument == "--agent-heartbeat")
+    {
+        if arguments.len() != 6 {
+            eprintln!("usage: cloudforge-node-agent --agent-heartbeat <agent-https-url> <client-cert.pem> <private-key.pem> <agent-version>");
+            std::process::exit(64);
+        }
+        let result = agent_protocol::send_heartbeat(
+            &arguments[2],
+            &PathBuf::from(&arguments[3]),
+            &PathBuf::from(&arguments[4]),
+            &arguments[5],
+        )?;
+        println!("{}", serde_json::to_string_pretty(&result)?);
+        return Ok(());
+    }
+
+    if arguments
+        .get(1)
+        .is_some_and(|argument| argument == "--agent-inventory")
+    {
+        if arguments.len() != 5 {
+            eprintln!("usage: cloudforge-node-agent --agent-inventory <agent-https-url> <client-cert.pem> <private-key.pem>");
+            std::process::exit(64);
+        }
+        let result = agent_protocol::send_inventory(
+            &arguments[2],
+            &PathBuf::from(&arguments[3]),
+            &PathBuf::from(&arguments[4]),
+        )?;
+        println!("{}", serde_json::to_string_pretty(&result)?);
+        return Ok(());
+    }
+
+    if arguments
+        .get(1)
+        .is_some_and(|argument| argument == "--generate-identity")
+    {
+        if arguments.len() != 4 {
+            eprintln!(
+                "usage: cloudforge-node-agent --generate-identity <node-uuid> <output-directory>"
+            );
+            std::process::exit(64);
+        }
+        let node_id: uuid::Uuid = arguments[2].parse()?;
+        let generated = identity::generate_identity(node_id, &PathBuf::from(&arguments[3]))?;
+        println!("{}", serde_json::to_string_pretty(&generated)?);
+        return Ok(());
+    }
+
     if arguments
         .get(1)
         .is_some_and(|argument| argument == "--runtime-profile")
@@ -65,6 +163,44 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         let report = storage_capacity::collect_capacity(requested_gib);
         println!("{}", serde_json::to_string_pretty(&report)?);
         if !report.capacity_sufficient {
+            std::process::exit(2);
+        }
+        return Ok(());
+    }
+
+    if arguments
+        .get(1)
+        .is_some_and(|argument| argument == "--incus-preflight")
+    {
+        if arguments.len() != 2 {
+            eprintln!("usage: cloudforge-node-agent --incus-preflight");
+            std::process::exit(64);
+        }
+        let report = providers::incus::IncusProvider.preflight();
+        println!("{}", serde_json::to_string_pretty(&report)?);
+        if !report.health.provider_ready {
+            std::process::exit(2);
+        }
+        return Ok(());
+    }
+
+    if arguments
+        .get(1)
+        .is_some_and(|argument| argument == "--incus-action")
+    {
+        if arguments.len() != 4 {
+            eprintln!(
+                "usage: cloudforge-node-agent --incus-action <start|stop|restart> <instance-name>"
+            );
+            std::process::exit(64);
+        }
+        let Some(action) = providers::incus::IncusAction::parse(&arguments[2]) else {
+            eprintln!("unsupported Incus action; allowed: start, stop, restart");
+            std::process::exit(64);
+        };
+        let report = providers::incus::IncusProvider.execute_action(action, &arguments[3]);
+        println!("{}", serde_json::to_string_pretty(&report)?);
+        if !report.success {
             std::process::exit(2);
         }
         return Ok(());
