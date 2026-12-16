@@ -2,6 +2,9 @@
 name = "cloudforge-cli"
 version = "0.1.0"
 description = "Command-line client for the CloudForge infrastructure platform"
+readme = "README.md"
+keywords = ["cloud", "infrastructure", "cli"]
+categories = ["command-line-utilities"]
 edition.workspace = true
 license.workspace = true
 repository.workspace = true
