@@ -57,13 +57,15 @@ fn status(api_url: &str, config: &Config) -> Result<()> {
     );
     println!(
         "Readiness: {}",
-        ready.get("status")
+        ready
+            .get("status")
             .and_then(Value::as_str)
             .unwrap_or("unknown")
     );
     println!(
         "Database: {}",
-        ready.get("database")
+        ready
+            .get("database")
             .and_then(Value::as_str)
             .unwrap_or("unknown")
     );
