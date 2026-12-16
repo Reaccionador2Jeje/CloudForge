@@ -1,7 +1,11 @@
 use clap::{Args, Parser, Subcommand};
 
 #[derive(Debug, Parser)]
-#[command(name = "cloudforge", version, about = "Manage CloudForge infrastructure from your terminal")]
+#[command(
+    name = "cloudforge",
+    version,
+    about = "Manage CloudForge infrastructure from your terminal"
+)]
 pub struct Cli {
     /// CloudForge API base URL. Can also be set with CLOUDFORGE_API_URL.
     #[arg(long, global = true, env = "CLOUDFORGE_API_URL")]
