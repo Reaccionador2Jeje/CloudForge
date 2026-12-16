@@ -51,8 +51,8 @@ struct HeartbeatRequest {
 
 #[derive(Debug, Deserialize, Serialize)]
 pub struct HeartbeatResponse {
-    accepted: bool,
-    received_at: String,
+    pub(crate) accepted: bool,
+    pub(crate) received_at: String,
 }
 
 #[derive(Debug, Serialize)]
@@ -63,9 +63,9 @@ struct InventoryRequest {
 
 #[derive(Debug, Deserialize, Serialize)]
 pub struct InventoryResponse {
-    accepted: bool,
-    received_at: String,
-    bytes: usize,
+    pub(crate) accepted: bool,
+    pub(crate) received_at: String,
+    pub(crate) bytes: usize,
 }
 
 #[derive(Debug, Serialize)]
