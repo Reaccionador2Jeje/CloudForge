@@ -49,10 +49,32 @@ fn status(api_url: &str, config: &Config) -> Result<()> {
     let info: Value = api.get("/v1/system/info")?;
 
     println!("CloudForge API: {}", api_url.trim_end_matches('/'));
-    println!("Liveness: {}", live.get("status").and_then(Value::as_str).unwrap_or("unknown"));
-    println!("Readiness: {}", ready.get("status").and_then(Value::as_str).unwrap_or("unknown"));
-    println!("Database: {}", ready.get("database").and_then(Value::as_str).unwrap_or("unknown"));
-    println!("Authenticated: {}", if config.access_token.is_some() { "yes (saved session)" } else { "no" });
+    println!(
+        "Liveness: {}",
+        live.get("status")
+            .and_then(Value::as_str)
+            .unwrap_or("unknown")
+    );
+    println!(
+        "Readiness: {}",
+        ready.get("status")
+            .and_then(Value::as_str)
+            .unwrap_or("unknown")
+    );
+    println!(
+        "Database: {}",
+        ready.get("database")
+            .and_then(Value::as_str)
+            .unwrap_or("unknown")
+    );
+    println!(
+        "Authenticated: {}",
+        if config.access_token.is_some() {
+            "yes (saved session)"
+        } else {
+            "no"
+        }
+    );
     println!();
     print_json(&info)
 }
@@ -81,7 +103,10 @@ fn login(api_url: &str, config: &mut Config, email: Option<String>) -> Result<()
     config.access_token = Some(response.access_token);
     config.save()?;
 
-    println!("Signed in as {} ({})", response.user.display_name, response.user.email);
+    println!(
+        "Signed in as {} ({})",
+        response.user.display_name, response.user.email
+    );
     println!("Session expires at: {}", response.expires_at);
     println!("Session saved in the user configuration directory with restricted permissions.");
     Ok(())
