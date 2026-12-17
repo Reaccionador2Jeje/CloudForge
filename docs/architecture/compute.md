@@ -10,9 +10,10 @@ providers can be integrated without changing tenant-facing resource concepts.
 ## Current milestone
 
 The API exposes a read-only provider catalog at `GET /v1/compute/providers`.
-It describes the QEMU/KVM target and its prerequisites. It does not execute
-QEMU, inspect host devices, allocate resources, create disks, configure
-networking, or start virtual machines.
+It describes the NELRoot runtime preflight integration and QEMU/KVM target. The
+NELRoot provider is reported as `preflight_only`: the Node Agent can invoke
+NELRoot's versioned `engine status --json` capability probe, but it does not
+start a guest or accept tenant workloads. QEMU/KVM remains `planned`.
 
 QEMU/KVM is deliberately reported as `planned` until the complete execution
 path exists and is tested on a supported Linux host.
@@ -344,3 +345,28 @@ a future trusted storage provider must re-check capacity during allocation and
 atomically consume a reservation into a volume record. Project membership and
 admin-adjustable quota management are not yet implemented; quotas are currently
 per user with a 100 GiB default.
+
+
+## NELRoot Linux runtime provider
+
+NELRoot is the first CloudForge Linux execution integration. It is a local
+runtime capability on a trusted Linux node, not a hosted execution service
+inside Cloudflare Workers and not a VM hypervisor. The API catalog exposes
+NELRoot as `preflight_only` and QEMU/KVM remains an independent `planned`
+provider.
+
+The Node Agent's `--nelroot-preflight` command invokes only
+`nelroot engine status --json`. It requires schema version 1 and reads the
+explicit `guest_execution.available` value. The executable can be selected
+with `CLOUDFORGE_NELROOT_BIN`. No user-provided command, image name, shell
+fragment or executable path is forwarded to NELRoot.
+
+A positive preflight is not sufficient to enable workloads. The host-kernel
+chroot backend is not a sandbox, and the rootless backend depends on kernel
+user/mount namespace policy. Public shell execution remains disabled until
+node enrollment, resource enforcement, process supervision, tenant filesystem
+separation, network isolation, persistent workspace lifecycle and terminal
+session brokering have been implemented and reviewed.
+
+See [NELRoot provider integration](nelroot-provider.md) for the security
+boundary and rollout gates.
