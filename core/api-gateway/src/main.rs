@@ -8,8 +8,8 @@ mod images;
 mod installations;
 mod instances;
 mod nodes;
-mod storage;
 mod services;
+mod storage;
 
 use std::net::SocketAddr;
 
