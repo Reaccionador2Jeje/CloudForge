@@ -2,6 +2,7 @@ mod compute;
 pub mod domain_xml;
 mod identity;
 mod inventory;
+mod nelroot;
 mod runtime;
 pub mod provisioning;
 pub mod storage;
@@ -16,6 +17,19 @@ use inventory::HostInventory;
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {
     let arguments: Vec<String> = env::args().collect();
+    if arguments.get(1).is_some_and(|argument| argument == "--nelroot-preflight") {
+        if arguments.len() != 2 {
+            eprintln!("usage: cloudforge-node-agent --nelroot-preflight");
+            std::process::exit(64);
+        }
+        let report = nelroot::collect_preflight();
+        println!("{}", serde_json::to_string_pretty(&report)?);
+        if !report.execution_available {
+            std::process::exit(2);
+        }
+        return Ok(());
+    }
+
     if arguments
         .get(1)
         .is_some_and(|argument| argument == "--runtime-profile")
