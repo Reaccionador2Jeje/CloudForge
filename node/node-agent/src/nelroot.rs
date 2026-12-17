@@ -77,9 +77,7 @@ pub fn collect_preflight() -> NelRootPreflight {
         ));
     }
     if output.stdout.len() > MAX_STATUS_BYTES {
-        return NelRootPreflight::unavailable(
-            "NELRoot status response exceeded the 1 MiB limit",
-        );
+        return NelRootPreflight::unavailable("NELRoot status response exceeded the 1 MiB limit");
     }
 
     let value: Value = match serde_json::from_slice(&output.stdout) {
@@ -140,8 +138,7 @@ pub fn collect_preflight() -> NelRootPreflight {
             "installed_but_unavailable"
         },
         detail: Some(
-            "Capability probe only; CloudForge has not enabled tenant workload execution."
-                .into(),
+            "Capability probe only; CloudForge has not enabled tenant workload execution.".into(),
         ),
     }
 }
