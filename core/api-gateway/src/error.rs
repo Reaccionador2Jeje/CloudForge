@@ -72,7 +72,8 @@ impl IntoResponse for ApiError {
             Self::StorageProviderNotConfigured => (
                 StatusCode::SERVICE_UNAVAILABLE,
                 "storage_provider_not_configured",
-                "Object storage provider is not configured on this CloudForge deployment".to_owned(),
+                "Object storage provider is not configured on this CloudForge deployment"
+                    .to_owned(),
             ),
             Self::DatabaseNotConfigured => (
                 StatusCode::SERVICE_UNAVAILABLE,
