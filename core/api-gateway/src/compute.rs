@@ -67,17 +67,25 @@ mod tests {
     #[test]
     fn qemu_provider_is_not_advertised_as_available() {
         let providers = provider_catalog();
-        let qemu = providers.iter().find(|provider| provider.id == "qemu-kvm").unwrap();
+        let qemu = providers
+            .iter()
+            .find(|provider| provider.id == "qemu-kvm")
+            .unwrap();
         assert_eq!(qemu.state, ProviderState::Planned);
     }
 
     #[test]
     fn nelroot_is_only_preflight_enabled() {
         let providers = provider_catalog();
-        let nelroot = providers.iter().find(|provider| provider.id == "nelroot").unwrap();
+        let nelroot = providers
+            .iter()
+            .find(|provider| provider.id == "nelroot")
+            .unwrap();
         assert_eq!(nelroot.state, ProviderState::PreflightOnly);
         assert!(nelroot.requires.contains(&"nelroot_cli"));
-        assert!(nelroot.supports.contains(&"same_architecture_linux_execution"));
+        assert!(nelroot
+            .supports
+            .contains(&"same_architecture_linux_execution"));
         assert!(nelroot.description.contains("remains disabled"));
     }
 }
