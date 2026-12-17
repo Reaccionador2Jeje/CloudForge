@@ -191,7 +191,6 @@ mod tests {
     }
 }
 
-
 #[derive(Debug, Deserialize)]
 pub struct PresignObjectRequest {
     pub key: String,
@@ -227,11 +226,10 @@ impl S3CompatibleConfig {
             .map_err(|_| ApiError::StorageProviderNotConfigured)?;
         let secret_key = std::env::var("CLOUDFORGE_S3_SECRET_ACCESS_KEY")
             .map_err(|_| ApiError::StorageProviderNotConfigured)?;
-        let region = std::env::var("CLOUDFORGE_S3_REGION")
-            .unwrap_or_else(|_| "auto".to_owned());
+        let region = std::env::var("CLOUDFORGE_S3_REGION").unwrap_or_else(|_| "auto".to_owned());
 
-        let endpoint = url::Url::parse(&endpoint_value)
-            .map_err(|_| ApiError::StorageProviderNotConfigured)?;
+        let endpoint =
+            url::Url::parse(&endpoint_value).map_err(|_| ApiError::StorageProviderNotConfigured)?;
         let host = endpoint.host_str().unwrap_or_default();
         let local_http = endpoint.scheme() == "http"
             && (host == "localhost" || host == "127.0.0.1" || host == "::1");
@@ -246,7 +244,9 @@ impl S3CompatibleConfig {
             || secret_key.is_empty()
             || region.is_empty()
             || region.len() > 64
-            || !region.bytes().all(|byte| byte.is_ascii_alphanumeric() || byte == b'-')
+            || !region
+                .bytes()
+                .all(|byte| byte.is_ascii_alphanumeric() || byte == b'-')
             || validate_bucket_name(&bucket).is_err()
         {
             return Err(ApiError::StorageProviderNotConfigured);
@@ -268,7 +268,9 @@ fn validate_object_key(value: &str) -> Result<&str, ApiError> {
         || value.starts_with('/')
         || value.contains('\\')
         || value.chars().any(char::is_control)
-        || value.split('/').any(|segment| segment == "." || segment == "..")
+        || value
+            .split('/')
+            .any(|segment| segment == "." || segment == "..")
     {
         return Err(ApiError::Validation(
             "Object key must be 1-1024 bytes, relative, and contain no control characters or dot path segments".to_owned(),
@@ -347,7 +349,10 @@ fn presign_s3_request(
     let scope = format!("{date_stamp}/{}/s3/aws4_request", config.region);
     let credential = format!("{}/{scope}", config.access_key);
 
-    let host_name = config.endpoint.host_str().ok_or(ApiError::StorageProviderNotConfigured)?;
+    let host_name = config
+        .endpoint
+        .host_str()
+        .ok_or(ApiError::StorageProviderNotConfigured)?;
     let authority = match config.endpoint.port() {
         Some(port) => {
             if host_name.contains(':') {
@@ -389,7 +394,10 @@ fn presign_s3_request(
         ("X-Amz-Credential".to_owned(), credential),
         ("X-Amz-Date".to_owned(), amz_date),
         ("X-Amz-Expires".to_owned(), EXPIRES_SECONDS.to_string()),
-        ("X-Amz-SignedHeaders".to_owned(), signed_header_names.clone()),
+        (
+            "X-Amz-SignedHeaders".to_owned(),
+            signed_header_names.clone(),
+        ),
     ];
     let query = canonical_query(&parameters);
     let canonical_request = format!(
@@ -442,7 +450,9 @@ pub async fn presign_object(
     if content_type.is_some_and(|value| {
         value.is_empty() || value.len() > 128 || value.chars().any(char::is_control)
     }) {
-        return Err(ApiError::Validation("content_type must be 1-128 printable characters".to_owned()));
+        return Err(ApiError::Validation(
+            "content_type must be 1-128 printable characters".to_owned(),
+        ));
     }
     let content_length = request.content_length;
     if method == "PUT" {
@@ -475,7 +485,13 @@ pub async fn presign_object(
     }
 
     let provider_key = format!("accounts/{}/buckets/{}/{}", user.id, bucket_id, key);
-    let url = presign_s3_request(&config, &method, &provider_key, content_length, content_type)?;
+    let url = presign_s3_request(
+        &config,
+        &method,
+        &provider_key,
+        content_length,
+        content_type,
+    )?;
 
     sqlx::query(
         "UPDATE object_storage_buckets
@@ -528,7 +544,14 @@ mod object_key_tests {
 
     #[test]
     fn rejects_unsafe_object_keys() {
-        for key in ["", "/absolute", "../secret", "folder/../secret", "bad\\0key", "back\\\\slash"] {
+        for key in [
+            "",
+            "/absolute",
+            "../secret",
+            "folder/../secret",
+            "bad\\0key",
+            "back\\\\slash",
+        ] {
             assert!(validate_object_key(key).is_err(), "{key:?}");
         }
     }
