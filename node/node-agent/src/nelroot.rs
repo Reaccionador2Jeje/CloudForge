@@ -63,14 +63,17 @@ pub fn collect_preflight() -> NelRootPreflight {
     {
         Ok(output) => output,
         Err(error) => {
-            return NelRootPreflight::unavailable(format!("could not start NELRoot: {error}"));;
+            return NelRootPreflight::unavailable(format!("could not start NELRoot: {error}"));
         }
     };
 
     if !output.status.success() {
         return NelRootPreflight::unavailable(format!(
             "NELRoot capability probe exited with status {}",
-            output.status.code().map_or_else(|| "unknown".to_owned(), |code| code.to_string())
+            output
+                .status
+                .code()
+                .map_or_else(|| "unknown".to_owned(), |code| code.to_string())
         ));
     }
     if output.stdout.len() > MAX_STATUS_BYTES {
@@ -84,7 +87,9 @@ pub fn collect_preflight() -> NelRootPreflight {
         Err(_) => return NelRootPreflight::unavailable("NELRoot returned invalid JSON"),
     };
     if value.get("schema_version").and_then(Value::as_u64) != Some(1) {
-        return NelRootPreflight::unavailable("unsupported NELRoot status schema; expected version 1");
+        return NelRootPreflight::unavailable(
+            "unsupported NELRoot status schema; expected version 1",
+        );
     }
     let execution = match value.get("guest_execution") {
         Some(execution) => execution,
@@ -95,7 +100,9 @@ pub fn collect_preflight() -> NelRootPreflight {
     let available = match execution.get("available").and_then(Value::as_bool) {
         Some(available) => available,
         None => {
-            return NelRootPreflight::unavailable("NELRoot status omitted guest_execution.available");
+            return NelRootPreflight::unavailable(
+                "NELRoot status omitted guest_execution.available",
+            );
         }
     };
 
@@ -103,7 +110,8 @@ pub fn collect_preflight() -> NelRootPreflight {
         schema_version: 1,
         provider: "nelroot",
         installed: true,
-        version: string_at(&value, &["version"]).map(str::to_owned)
+        version: string_at(&value, &["version"])
+            .map(str::to_owned)
             .or_else(|| string_at(&value, &["product", "version"]).map(str::to_owned)),
         host_os: value
             .get("host_os")
@@ -126,7 +134,11 @@ pub fn collect_preflight() -> NelRootPreflight {
         // The preflight is informational. CloudForge's tenant workload broker
         // remains disabled until node trust, isolation and lifecycle controls ship.
         workload_execution_enabled: false,
-        status: if available { "host_capability_available" } else { "installed_but_unavailable" },
+        status: if available {
+            "host_capability_available"
+        } else {
+            "installed_but_unavailable"
+        },
         detail: Some(
             "Capability probe only; CloudForge has not enabled tenant workload execution."
                 .into(),
@@ -162,7 +174,10 @@ mod tests {
         let execution = value.get("guest_execution").unwrap();
         assert_eq!(value["schema_version"].as_u64(), Some(1));
         assert_eq!(execution["available"].as_bool(), Some(true));
-        assert_eq!(execution["backend"].as_str(), Some("linux_chroot_host_kernel"));
+        assert_eq!(
+            execution["backend"].as_str(),
+            Some("linux_chroot_host_kernel")
+        );
         assert_eq!(execution["same_architecture_only"].as_bool(), Some(true));
     }
 }
