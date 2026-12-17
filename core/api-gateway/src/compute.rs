@@ -26,7 +26,7 @@ fn provider_catalog() -> Vec<ComputeProviderInfo> {
             id: "nelroot",
             name: "NELRoot",
             state: ProviderState::PreflightOnly,
-            virtualization: "rootless_linux_runtime",
+            virtualization: "host_kernel_linux_runtime",
             requires: &["linux_host", "nelroot_cli", "supported_host_kernel", "trusted_cloudforge_node"],
             supports: &["host_capability_detection", "same_architecture_linux_execution", "linux_shell_runtime_target"],
             description: "First-party Linux runtime integration. The Node Agent can inspect NELRoot engine status; tenant workload execution remains disabled pending node trust, isolation, supervision, storage, networking, and terminal brokering.",
