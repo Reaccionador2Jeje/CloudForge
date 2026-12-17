@@ -9,6 +9,7 @@ mod installations;
 mod instances;
 mod nodes;
 mod storage;
+mod services;
 
 use std::net::SocketAddr;
 
@@ -173,6 +174,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                 )),
             )
             .route("/v1/system/components", get(components::list_components))
+            .route("/v1/services", get(services::list_services))
             .route("/v1/compute/providers", get(compute::list_providers))
             .route(
                 "/v1/compute/guest-profiles",
