@@ -3,6 +3,7 @@ const ROUTES = new Map([
   ["/health/ready", ["GET"]],
   ["/v1/system/info", ["GET"]],
   ["/v1/system/components", ["GET"]],
+  ["/v1/services", ["GET"]],
   ["/v1/auth/register", ["POST"]],
   ["/v1/auth/bootstrap", ["POST"]],
   ["/v1/auth/login", ["POST"]],
