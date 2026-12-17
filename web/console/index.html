@@ -16,7 +16,7 @@
       <button class="active" data-page="overview"><span class="nav-icon">◈</span>Resumen</button>
       <button data-page="instances"><span class="nav-icon">▦</span>Instancias</button>
       <button data-page="nodes"><span class="nav-icon">⌘</span>Nodos</button><button data-page="storage">▤ Almacenamiento</button><button data-page="compute">◉ Compute</button><button data-page="images">▧ Imágenes</button><button data-page="installations">⇧ Instalaciones</button>
-      <button data-page="diagnostics"><span class="nav-icon">⌁</span>Diagnóstico</button>
+      <button data-page="services"><span class="nav-icon">◇</span>Servicios Cloud</button><button data-page="diagnostics"><span class="nav-icon">⌁</span>Diagnóstico</button>
     </nav>
     <div class="side-divider"></div><div class="side-caption">Plataforma</div><nav class="nav" aria-label="Componentes"><button data-page="components"><span class="nav-icon">◫</span>Componentes</button></nav>
     <div class="side-note">ATDEV DEV · CLOUD INFRASTRUCTURE<br>Console 1.1 · Secure proxy</div>
@@ -132,6 +132,19 @@
     <section class="panel" id="page-compute"><div class="section"><h2>Compute providers</h2><button id="refresh-compute">Actualizar</button></div><div class="notice">Estado real del API. Los proveedores planificados no crean ni ejecutan VMs.</div><div class="grid" id="compute-grid"><article class="card empty">Consultando…</article></div><article class="card"><h2>Preflight del host</h2><p class="muted">QEMU/libvirt: <span class="code">cloudforge-node-agent --compute-preflight</span>.</p><p class="muted">NELRoot: <span class="code">cloudforge-node-agent --nelroot-preflight</span>. Consulta únicamente <span class="code">nelroot engine status --json</span>; no inicia entornos ni ejecuta trabajos.</p><p class="muted">Los resultados locales aún no se reportan al Control Plane.</p></article></section>
 <section class="panel" id="page-images"><div class="section"><h2>Catálogo de imágenes</h2><button id="refresh-images">Actualizar</button></div><p class="muted">Metadatos persistidos; no implica que el archivo esté descargado o verificado.</p><article class="card"><h3>Registrar imagen</h3><form class="form" id="image-form"><input id="image-slug" placeholder="Slug" required><input id="image-name" placeholder="Nombre" required><input id="image-family" placeholder="Familia OS" required><input id="image-version" placeholder="Versión" required><select id="image-arch"><option>x86_64</option><option>aarch64</option></select><select id="image-kind"><option value="qcow2">QCOW2</option><option value="raw">RAW</option><option value="iso">ISO instalador</option></select><input id="image-url" type="url" placeholder="URL HTTPS opcional"><input id="image-checksum" maxlength="64" placeholder="SHA-256 opcional"><button type="submit">Registrar borrador</button></form></article><div class="table-wrap" style="margin-top:14px"><table><thead><tr><th>Imagen</th><th>OS</th><th>Arquitectura</th><th>Formato</th><th>Estado</th></tr></thead><tbody id="image-table"></tbody></table></div></section>
 <section class="panel" id="page-installations"><div class="section"><h2>Planes de instalación</h2><button id="refresh-installations">Actualizar</button></div><div class="notice">Los planes se guardan en PostgreSQL. No ejecutan QEMU ni simulan progreso.</div><article class="card"><h3>Nuevo plan Windows Server</h3><form class="form" id="installation-form"><select id="installation-instance" required><option value="">Instancia existente</option></select><select id="installation-profile"><option value="windows-server-2025">Windows Server 2025</option><option value="windows-server-2022">Windows Server 2022</option></select><select id="installation-image" required><option value="">ISO del catálogo</option></select><button type="submit">Crear plan</button></form></article><div class="table-wrap" style="margin-top:14px"><table><thead><tr><th>ID</th><th>Instancia</th><th>Perfil</th><th>Estado</th><th>Ejecución</th><th>Bloqueos</th></tr></thead><tbody id="installation-table"></tbody></table></div></section>
+<section class="panel" id="page-services">
+<div class="section"><h2>CloudForge Services</h2><button id="refresh-services">Actualizar catálogo</button></div>
+<p class="muted">Directorio de productos CloudForge. Los estados representan la madurez real; los servicios planificados no están disponibles para desplegar.</p>
+<div class="grid">
+<article class="card"><div class="metric-label">Productos catalogados</div><div class="metric" id="services-total">—</div><div class="metric-sub">Servicios</div></article>
+<article class="card"><div class="metric-label">Disponibles</div><div class="metric" id="services-available">—</div><div class="metric-sub">Fundaciones implementadas</div></article>
+<article class="card"><div class="metric-label">Experimentales</div><div class="metric" id="services-experimental">—</div><div class="metric-sub">En desarrollo</div></article>
+<article class="card"><div class="metric-label">Planificados</div><div class="metric" id="services-planned">—</div><div class="metric-sub">Hoja de ruta</div></article>
+</div>
+<div class="toolbar"><input id="service-search" type="search" placeholder="Buscar servicios…" aria-label="Buscar servicios"><select id="service-category" aria-label="Filtrar división"><option value="all">Todas las divisiones</option></select><select id="service-state" aria-label="Filtrar estado"><option value="all">Todos los estados</option><option value="available">Disponibles</option><option value="experimental">Experimentales</option><option value="preflight-only">Preflight</option><option value="planned">Planificados</option><option value="disabled">Deshabilitados</option></select></div>
+<div class="component-grid" id="service-grid"><div class="card empty">Cargando catálogo…</div></div>
+</section>
+
 <section class="panel" id="page-components">
       <div class="section"><h2>Catálogo de componentes</h2><button id="refresh-components">Actualizar catálogo</button></div>
       <p class="muted">Estado real de cada subsistema según el registro de capacidades del API. Los elementos planificados se muestran para dar visibilidad a la hoja de ruta, no como servicios activos.</p>
@@ -156,7 +169,7 @@ const api=async(path,options={})=>{const response=await fetch(path,{...options,h
 function toast(message){const el=$('toast');el.textContent=message;el.style.display='block';clearTimeout(window.toastTimer);window.toastTimer=setTimeout(()=>el.style.display='none',3200)}
 function setApi(ok,label){$('api-dot').className='dot '+(ok?'ok':'bad');$('api-label').textContent=label;$('metric-api').textContent=ok?'Online':'Offline';}
 function setNetwork(label,online){const el=$('network-label');if(!el)return;el.textContent=label;el.className='pill '+(online?'ok':'warn');}
-function showPage(page){document.querySelectorAll('.panel').forEach(el=>el.classList.toggle('active',el.id==='page-'+page));document.querySelectorAll('.nav button').forEach(el=>el.classList.toggle('active',el.dataset.page===page));$('page-title').textContent=({overview:'Resumen',instances:'Instancias',nodes:'Nodos',storage:'Almacenamiento',compute:'Compute',images:'Imágenes',installations:'Instalaciones',diagnostics:'Diagnóstico',components:'Componentes'})[page];if(page==='instances')loadInstances();if(page==='nodes')loadNodes();if(page==='storage')loadStorage();if(page==='components')loadComponents();if(page==='compute')loadCompute();if(page==='images')loadImages();if(page==='installations')loadInstallations()}
+function showPage(page){document.querySelectorAll('.panel').forEach(el=>el.classList.toggle('active',el.id==='page-'+page));document.querySelectorAll('.nav button').forEach(el=>el.classList.toggle('active',el.dataset.page===page));$('page-title').textContent=({overview:'Resumen',instances:'Instancias',nodes:'Nodos',storage:'Almacenamiento',compute:'Compute',images:'Imágenes',installations:'Instalaciones',diagnostics:'Diagnóstico',components:'Componentes',services:'Servicios Cloud'})[page];if(page==='instances')loadInstances();if(page==='nodes')loadNodes();if(page==='storage')loadStorage();if(page==='components')loadComponents();if(page==='services')loadServices();if(page==='compute')loadCompute();if(page==='images')loadImages();if(page==='installations')loadInstallations()}
 document.querySelectorAll('.nav button').forEach(button=>button.addEventListener('click',()=>showPage(button.dataset.page)));
 
 function acceptSession(session){
@@ -303,6 +316,42 @@ $('component-state')?.addEventListener('change',renderComponents);
 $('refresh-components')?.addEventListener('click',loadComponents);
 
 
+const serviceStateLabels={available:'Disponible',experimental:'Experimental','preflight-only':'Preflight',planned:'Planificado',disabled:'Deshabilitado'};
+const serviceStateClasses={available:'ok',experimental:'info','preflight-only':'warn',planned:'',disabled:'bad'};
+let serviceCache=[];
+function renderServices(){
+ const grid=$('service-grid');if(!grid)return;
+ const query=($('service-search')?.value||'').trim().toLowerCase(),category=$('service-category')?.value||'all',state=$('service-state')?.value||'all';
+ const items=serviceCache.filter(item=>(category==='all'||item.category===category)&&(state==='all'||item.state===state)&&[item.name,item.id,item.category,item.description,item.api_prefix,item.dependencies.join(' ')].join(' ').toLowerCase().includes(query));
+ grid.innerHTML='';
+ if(!items.length){grid.innerHTML='<div class="card empty">No hay servicios que coincidan con el filtro.</div>';return;}
+ items.forEach(item=>{
+  const card=document.createElement('article');card.className='component-card';
+  const head=document.createElement('div');head.className='component-head';
+  const title=document.createElement('div'),h=document.createElement('h3'),id=document.createElement('div');h.textContent=item.name;id.className='component-id';id.textContent=item.id;title.append(h,id);
+  const badge=document.createElement('span');badge.className='pill '+(serviceStateClasses[item.state]||'');badge.textContent=serviceStateLabels[item.state]||item.state;head.append(title,badge);
+  const description=document.createElement('p');description.textContent=item.description;
+  const meta=document.createElement('div');meta.className='component-meta';
+  const division=document.createElement('span'),maturity=document.createElement('span');division.textContent=item.category;maturity.textContent=item.maturity.replaceAll('-',' ');meta.append(division,maturity);
+  const endpoint=document.createElement('div');endpoint.className='component-id';endpoint.textContent='API: '+item.api_prefix;
+  const dependencies=document.createElement('div');dependencies.className='component-id';dependencies.textContent='Dependencias: '+item.dependencies.join(', ');
+  card.append(head,description,meta,endpoint,dependencies);grid.append(card);
+ });
+}
+async function loadServices(){
+ const grid=$('service-grid');if(!grid)return;grid.innerHTML='<div class="card empty">Consultando directorio…</div>';
+ try{
+  serviceCache=await api('/v1/services');const counts={available:0,experimental:0,planned:0};
+  serviceCache.forEach(item=>{if(Object.hasOwn(counts,item.state))counts[item.state]++});
+  $('services-total').textContent=serviceCache.length;$('services-available').textContent=counts.available;$('services-experimental').textContent=counts.experimental;$('services-planned').textContent=counts.planned;
+  const select=$('service-category'),selected=select.value,categories=[...new Set(serviceCache.map(item=>item.category))].sort();
+  select.innerHTML='<option value="all">Todas las divisiones</option>';
+  categories.forEach(category=>{const option=document.createElement('option');option.value=category;option.textContent=category;select.append(option)});
+  if(categories.includes(selected))select.value=selected;renderServices();
+ }catch(error){grid.textContent='No se pudo cargar el directorio: '+error.message}
+}
+$('service-search')?.addEventListener('input',renderServices);$('service-category')?.addEventListener('change',renderServices);$('service-state')?.addEventListener('change',renderServices);$('refresh-services')?.addEventListener('click',loadServices);
+
 function storageStatusLabel(status){return ({reserved:'Reservada',released:'Liberada',expired:'Expirada',consumed:'Consumida'})[status]||status}
 function storageStatusClass(status){return status==='reserved'?'warn':status==='consumed'?'ok':'info'}
 async function loadStorage(){
@@ -414,7 +463,7 @@ $('refresh-compute').addEventListener('click',loadCompute);$('refresh-images').a
 
 async function diagnostics(){
   const target=$('diagnostic-rows');target.innerHTML='';
-  for(const path of ['/health/connectivity','/health/live','/health/ready','/v1/system/info','/v1/instances','/v1/nodes','/v1/storage/quota','/v1/storage/reservations','/v1/storage/volumes']){const row=document.createElement('div');row.className='row';const name=document.createElement('span');name.textContent=path;const value=document.createElement('span');try{const data=await api(path);value.className='pill ok';value.textContent='OK · '+(Array.isArray(data)?data.length+' registros':'200')}catch(error){value.className='pill warn';value.textContent=error.message}row.append(name,value);target.append(row)}}
+  for(const path of ['/health/connectivity','/health/live','/health/ready','/v1/system/info','/v1/services','/v1/instances','/v1/nodes','/v1/storage/quota','/v1/storage/reservations','/v1/storage/volumes']){const row=document.createElement('div');row.className='row';const name=document.createElement('span');name.textContent=path;const value=document.createElement('span');try{const data=await api(path);value.className='pill ok';value.textContent='OK · '+(Array.isArray(data)?data.length+' registros':'200')}catch(error){value.className='pill warn';value.textContent=error.message}row.append(name,value);target.append(row)}}
 
 $('refresh-overview').addEventListener('click',loadOverview);$('refresh-instances').addEventListener('click',loadInstances);$('refresh-nodes').addEventListener('click',loadNodes);$('run-diagnostics').addEventListener('click',diagnostics);loadOverview();
 </script>
