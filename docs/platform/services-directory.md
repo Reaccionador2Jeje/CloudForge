@@ -47,6 +47,26 @@ Each directory record contains:
 The catalog is not a live health monitor. Service availability and maturity
 must never be inferred from the presence of a catalog entry.
 
+## Object storage implementation status
+
+The first object-storage milestone currently provides an authenticated,
+account-scoped bucket metadata API:
+
+- `GET /v1/storage/buckets`
+- `POST /v1/storage/buckets`
+- `DELETE /v1/storage/buckets/{id}` (metadata-only buckets)
+
+Bucket records remain `pending_provider`. This does **not** upload, download,
+list or delete object bytes. The service is therefore marked
+`experimental` with maturity `bucket-control-plane`, not production-ready.
+
+The data plane must use a provider adapter with S3-compatible semantics.
+CloudForge must not require Cloudflare R2 or Cloudflare Containers. Provider
+selection is configuration-driven; no provider is considered connected until
+credentials, endpoint validation, object operations, tenant isolation, limits,
+and integration tests are in place. A Tigris-compatible endpoint can be
+evaluated as one option, but is not assumed to be configured or free.
+
 ## API and console
 
 ```http
@@ -74,7 +94,7 @@ Cloud** screen filters the directory by division, state and text.
 
 1. Publish the service directory and product taxonomy.
 2. Complete shared identity, projects, service authorization and audit.
-3. Deliver a real storage backend and object API.
+3. Deliver the object data plane through a provider-neutral S3-compatible adapter; bucket metadata control-plane endpoints are experimental only.
 4. Deliver deployable application workloads and managed networking.
 5. Add DNS, edge caching and function execution.
 6. Add managed database products and operational telemetry.
