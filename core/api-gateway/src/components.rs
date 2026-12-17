@@ -13,6 +13,7 @@ pub struct ComponentStatus {
 /// Informational inventory of delivered foundations and future integrations.
 fn component_catalog() -> Vec<ComponentStatus> {
     vec![
+        ComponentStatus { id: "service-directory", name: "Cloud Services Directory", state: "available", scope: "control-plane", description: "Public read-only catalog of CloudForge product services, categories, API prefixes, dependencies, and truthful maturity states." },
         ComponentStatus { id: "api-gateway", name: "API Gateway", state: "available", scope: "control-plane", description: "Axum HTTP API with health, system, instance, and node read endpoints." },
         ComponentStatus { id: "postgresql", name: "PostgreSQL", state: "optional", scope: "control-plane", description: "Persistent metadata when DATABASE_URL is configured." },
         ComponentStatus { id: "web-console", name: "Web Console", state: "available", scope: "client", description: "Cloud infrastructure management console; connects to the CloudForge control plane and reports actual capability states." },
@@ -91,6 +92,7 @@ mod tests {
             "networking",
             "scheduler",
             "metrics",
+            "service-directory",
         ] {
             assert!(components.iter().any(|component| component.id == required));
         }
