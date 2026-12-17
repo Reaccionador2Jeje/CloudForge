@@ -59,7 +59,7 @@ docs/
 - [x] Add a Docker image and Compose deployment for the API Gateway and PostgreSQL
 - [ ] Deploy and protect a real API Gateway origin behind Cloudflare Tunnel and Access; configure Worker origin and Access Service Token
 - [ ] Production authentication hardening and security review
-- [x] Read-only compute provider catalog and QEMU/KVM prerequisite model
+- [x] Read-only compute provider catalog with NELRoot preflight integration and QEMU/KVM prerequisite model
 - [ ] VM specification, scheduling, trusted node operations, and QEMU/KVM lifecycle
 - [ ] containerd, storage, networking, and node mTLS
 
@@ -403,3 +403,29 @@ CloudForge's product direction is real, multi-workload hosting on trusted comput
 See the [Hosting Platform Charter](docs/hosting-platform.md) for workload scope, security principles, current implementation truth, and delivery roadmap.
 
 **Current reality:** the API and console are control-plane foundations. VM/container provisioning, trusted remote nodes, physical storage allocation, and tenant-isolated networking are not yet operational. A metadata record is not a running server.
+
+
+## Milestone 1.3 — NELRoot Runtime Provider Preflight
+
+CloudForge now recognizes the first-party NELRoot runtime as a compute provider
+with the explicit `preflight_only` state. The Node Agent can invoke the fixed,
+machine-readable `nelroot engine status --json` probe, validate schema version
+1, and report whether NELRoot exposes a host execution capability.
+
+Run the local probe:
+
+```bash
+cargo run -p cloudforge-node-agent -- --nelroot-preflight
+```
+
+Set `CLOUDFORGE_NELROOT_BIN` only when the NELRoot executable is not named
+`nelroot` or is not available on PATH. The probe never starts a guest or
+executes a tenant command. Even when NELRoot reports host execution as
+available, `workload_execution_enabled` remains false.
+
+This integration does not yet provide public Linux shells. Authenticated node
+enrollment, workload scheduling, tenant isolation, process supervision,
+network policy, persistent workspace lifecycle, and terminal WebSocket
+brokering remain required. See
+[ NELRoot provider integration ](docs/architecture/nelroot-provider.md) and
+[ local development instructions ](docs/development/nelroot-local.md).
