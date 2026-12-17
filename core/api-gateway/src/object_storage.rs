@@ -36,7 +36,9 @@ fn validate_bucket_name(value: &str) -> Result<&str, ApiError> {
     let valid = (3..=63).contains(&value.len())
         && value.as_bytes().first().is_some_and(u8::is_ascii_lowercase)
         && value.as_bytes().last().is_some_and(u8::is_ascii_lowercase)
-        && value.bytes().all(|byte| byte.is_ascii_lowercase() || byte.is_ascii_digit() || byte == b'-')
+        && value
+            .bytes()
+            .all(|byte| byte.is_ascii_lowercase() || byte.is_ascii_digit() || byte == b'-')
         && !value.contains("--")
         && value.parse::<std::net::IpAddr>().is_err();
 
@@ -73,8 +75,15 @@ pub async fn create_bucket(
 ) -> Result<(StatusCode, Json<ObjectBucket>), ApiError> {
     let name = validate_bucket_name(request.name.trim())?;
     let region = request.region.trim();
-    if region.is_empty() || region.len() > 32 || !region.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-') {
-        return Err(ApiError::Validation("region must be 1-32 ASCII letters, digits or hyphens".to_owned()));
+    if region.is_empty()
+        || region.len() > 32
+        || !region
+            .bytes()
+            .all(|b| b.is_ascii_alphanumeric() || b == b'-')
+    {
+        return Err(ApiError::Validation(
+            "region must be 1-32 ASCII letters, digits or hyphens".to_owned(),
+        ));
     }
 
     // This milestone stores tenant-owned bucket intent only. It never reports
@@ -91,7 +100,9 @@ pub async fn create_bucket(
     .bind(region)
     .fetch_optional(pool)
     .await?
-    .ok_or_else(|| ApiError::Conflict("A bucket with this name already exists in your account".to_owned()))?;
+    .ok_or_else(|| {
+        ApiError::Conflict("A bucket with this name already exists in your account".to_owned())
+    })?;
 
     sqlx::query(
         "INSERT INTO audit_events
@@ -166,7 +177,15 @@ mod tests {
 
     #[test]
     fn rejects_invalid_bucket_names() {
-        for name in ["ab", "UpperCase", "-starts-wrong", "ends-wrong-", "has_underscore", "192.168.1.1", "two--hyphens"] {
+        for name in [
+            "ab",
+            "UpperCase",
+            "-starts-wrong",
+            "ends-wrong-",
+            "has_underscore",
+            "192.168.1.1",
+            "two--hyphens",
+        ] {
             assert!(validate_bucket_name(name).is_err(), "{name}");
         }
     }
