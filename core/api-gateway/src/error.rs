@@ -12,6 +12,8 @@ pub enum ApiError {
     Validation(String),
     #[error("Database is not configured")]
     DatabaseNotConfigured,
+    #[error("An S3-compatible object storage provider is not configured")]
+    StorageProviderNotConfigured,
     #[error("A database operation failed")]
     Database(#[from] sqlx::Error),
     #[error("Authentication is required")]
@@ -66,6 +68,12 @@ impl IntoResponse for ApiError {
                 StatusCode::INTERNAL_SERVER_ERROR,
                 "internal_error",
                 "An internal service error occurred".to_owned(),
+            ),
+            Self::StorageProviderNotConfigured => (
+                StatusCode::SERVICE_UNAVAILABLE,
+                "storage_provider_not_configured",
+                "Object storage provider is not configured on this CloudForge deployment"
+                    .to_owned(),
             ),
             Self::DatabaseNotConfigured => (
                 StatusCode::SERVICE_UNAVAILABLE,

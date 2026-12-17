@@ -3,6 +3,7 @@ const ROUTES = new Map([
   ["/health/ready", ["GET"]],
   ["/v1/system/info", ["GET"]],
   ["/v1/system/components", ["GET"]],
+  ["/v1/services", ["GET"]],
   ["/v1/auth/register", ["POST"]],
   ["/v1/auth/bootstrap", ["POST"]],
   ["/v1/auth/login", ["POST"]],
@@ -10,6 +11,7 @@ const ROUTES = new Map([
   ["/v1/auth/logout", ["POST"]],
   ["/v1/instances", ["GET", "POST"]],
   ["/v1/nodes", ["GET"]],
+  ["/v1/storage/buckets", ["GET", "POST"]],
   ["/v1/storage/quota", ["GET"]],
   ["/v1/storage/reservations", ["GET", "POST"]],
   ["/v1/storage/reservations/", ["DELETE"]],
@@ -92,6 +94,8 @@ async function proxyApi(request, env) {
   const incoming = new URL(request.url);
   const methods = ROUTES.get(incoming.pathname)
     || (incoming.pathname.startsWith("/v1/compute/installations/") ? ["GET"] : null)
+    || (incoming.pathname.startsWith("/v1/storage/buckets/") && /^\/v1\/storage\/buckets\/[0-9a-f-]{36}\/objects\/presign$/i.test(incoming.pathname) ? ["POST"] : null)
+    || (incoming.pathname.startsWith("/v1/storage/buckets/") && /^\/v1\/storage\/buckets\/[0-9a-f-]{36}$/i.test(incoming.pathname) ? ["DELETE"] : null)
     || (incoming.pathname.startsWith("/v1/storage/reservations/") && /^\/v1\/storage\/reservations\/[0-9a-f-]{36}$/i.test(incoming.pathname) ? ["DELETE"] : null)
     || (incoming.pathname.startsWith("/v1/storage/volumes/") && /^\/v1\/storage\/volumes\/[0-9a-f-]{36}$/i.test(incoming.pathname) ? ["DELETE"] : null);
 

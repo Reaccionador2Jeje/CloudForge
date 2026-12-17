@@ -13,6 +13,7 @@ pub struct ComponentStatus {
 /// Informational inventory of delivered foundations and future integrations.
 fn component_catalog() -> Vec<ComponentStatus> {
     vec![
+        ComponentStatus { id: "service-directory", name: "Cloud Services Directory", state: "available", scope: "control-plane", description: "Public read-only catalog of CloudForge product services, categories, API prefixes, dependencies, and truthful maturity states." },
         ComponentStatus { id: "api-gateway", name: "API Gateway", state: "available", scope: "control-plane", description: "Axum HTTP API with health, system, instance, and node read endpoints." },
         ComponentStatus { id: "postgresql", name: "PostgreSQL", state: "optional", scope: "control-plane", description: "Persistent metadata when DATABASE_URL is configured." },
         ComponentStatus { id: "web-console", name: "Web Console", state: "available", scope: "client", description: "Cloud infrastructure management console; connects to the CloudForge control plane and reports actual capability states." },
@@ -28,6 +29,7 @@ fn component_catalog() -> Vec<ComponentStatus> {
         ComponentStatus { id: "audit-service", name: "Audit Log", state: "available", scope: "observability", description: "Authentication and authorization-denial events are written to append-only audit_events." },
         ComponentStatus { id: "policy-engine", name: "Policy Engine", state: "planned", scope: "security", description: "Central policy evaluation for resource ownership, permissions, and operation constraints." },
         ComponentStatus { id: "compute-api", name: "Compute API", state: "planned", scope: "control-plane", description: "Provider-neutral workload definitions and lifecycle API." },
+        ComponentStatus { id: "compute-nelroot", name: "NELRoot Runtime Provider", state: "preflight-only", scope: "data-plane", description: "First-party Linux runtime capability probe through nelroot engine status --json; tenant workload execution is disabled." },
         ComponentStatus { id: "compute-provider-catalog", name: "Compute Provider Catalog", state: "available", scope: "control-plane", description: "Read-only provider capability and prerequisite catalog; does not provision workloads." },
         ComponentStatus { id: "guest-install-profiles", name: "Guest Installation Profiles", state: "planned", scope: "control-plane", description: "Read-only Windows Server 2022/2025 installation profile metadata; no VM installation or QEMU execution." },
         ComponentStatus { id: "installation-plans", name: "Installation Plan Registry", state: "available", scope: "control-plane", description: "Authenticated PostgreSQL-backed non-executable installation plans with explicit blockers; no worker or hypervisor execution." },
@@ -90,6 +92,7 @@ mod tests {
             "networking",
             "scheduler",
             "metrics",
+            "service-directory",
         ] {
             assert!(components.iter().any(|component| component.id == required));
         }

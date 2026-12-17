@@ -4,6 +4,10 @@ This document is the implementation map for the platform. A catalog entry is
 not a claim that its service is operational. The API component registry is the
 source for current maturity labels.
 
+## Product divisions
+
+CloudForge is organized into independently evolving product divisions: Compute, Storage, Network, Edge, Functions, Database, Security, Developer Platform, Operations, AI and Developer Tools. The API-backed service directory at `GET /v1/services` is the source of product maturity and API-prefix metadata. See [Services Directory](../platform/services-directory.md).
+
 ## Control plane
 
 - API Gateway: implemented Axum service.
@@ -11,7 +15,8 @@ source for current maturity labels.
 - Projects and tenancy: project ownership and tenant isolation.
 - Identity and sessions: user authentication and session lifecycle.
 - RBAC and policy engine: permission assignment and operation authorization.
-- Compute API: provider-neutral workload definitions.
+- Compute API: provider-neutral workload definitions and NELRoot preflight integration.
+- Services Directory: public product catalog with lifecycle states, categories and dependency metadata.
 - Container API: provider-neutral container definitions.
 - Storage API: provider-neutral volume and snapshot definitions.
 - Network API and IPAM: network intent and address allocation.

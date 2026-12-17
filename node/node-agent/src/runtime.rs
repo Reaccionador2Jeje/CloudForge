@@ -52,8 +52,7 @@ fn detect_proot() -> bool {
 fn detect_kvm() -> bool {
     use std::os::unix::fs::FileTypeExt;
 
-    std::fs::metadata("/dev/kvm")
-        .is_ok_and(|metadata| metadata.file_type().is_char_device())
+    std::fs::metadata("/dev/kvm").is_ok_and(|metadata| metadata.file_type().is_char_device())
 }
 
 #[cfg(not(target_os = "linux"))]
@@ -83,8 +82,7 @@ pub fn collect_profile() -> RuntimeProfile {
     };
 
     let kvm_device_available = detect_kvm();
-    let qemu_binary_available = matching_qemu_binary(&architecture)
-        .is_some_and(command_available);
+    let qemu_binary_available = matching_qemu_binary(&architecture).is_some_and(command_available);
     let libvirt_cli_available = command_available("virsh");
     let docker_cli_available = command_available("docker");
     let podman_cli_available = command_available("podman");

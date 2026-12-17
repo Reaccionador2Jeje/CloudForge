@@ -2,13 +2,26 @@
 
 ## Product direction
 
-CloudForge is Atdev Dev's infrastructure and hosting platform, not a mock cloud
-or a static demo. Its goal is to host real workloads on compute nodes operated
-by Atdev Dev or explicitly trusted infrastructure partners.
+CloudForge is Atdev Dev's multi-product cloud platform, not a mock cloud or a
+static demo. It will combine independently evolving infrastructure and
+developer products: compute, storage, networking, edge delivery, functions,
+databases, security, observability, AI and developer tools. Its hosting products
+will run real workloads on compute nodes operated by Atdev Dev or explicitly
+trusted infrastructure partners.
 
 "Host what you can imagine" describes the range of legitimate workloads the
 platform aims to support. It does not mean unrestricted anonymous execution or
 a promise that every runtime is available on day one.
+
+## Product families
+
+CloudForge is not limited to Linux hosting. The public service directory at
+`GET /v1/services` tracks product divisions, maturity states and intended API
+namespaces. Product families include object storage, DNS, CDN, edge functions,
+serverless functions, managed databases, secrets management, deployments,
+transactional email, observability and AI inference in addition to compute.
+The directory is a roadmap and capability inventory, not a claim that each
+service is already operational.
 
 ## Workload families
 
@@ -149,3 +162,7 @@ CloudForge may call a workload hosted only when all of the following are true:
 
 Until then, the UI must label the feature as planned, unavailable, or
 metadata-only rather than presenting it as a running server.
+
+
+For the complete product taxonomy and maturity contract, see
+[CloudForge Services Directory](platform/services-directory.md).

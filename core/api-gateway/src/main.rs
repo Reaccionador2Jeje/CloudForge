@@ -8,6 +8,8 @@ mod images;
 mod installations;
 mod instances;
 mod nodes;
+mod object_storage;
+mod services;
 mod storage;
 
 use std::net::SocketAddr;
@@ -173,6 +175,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                 )),
             )
             .route("/v1/system/components", get(components::list_components))
+            .route("/v1/services", get(services::list_services))
             .route("/v1/compute/providers", get(compute::list_providers))
             .route(
                 "/v1/compute/guest-profiles",
@@ -213,6 +216,29 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                 "/v1/nodes",
                 get(nodes::list_nodes).route_layer(middleware::from_fn_with_state(
                     node_gate,
+                    auth::require_permission,
+                )),
+            )
+            .route(
+                "/v1/storage/buckets",
+                get(object_storage::list_buckets)
+                    .post(object_storage::create_bucket)
+                    .route_layer(middleware::from_fn_with_state(
+                        storage_gate.clone(),
+                        auth::require_permission,
+                    )),
+            )
+            .route(
+                "/v1/storage/buckets/{id}/objects/presign",
+                post(object_storage::presign_object).route_layer(middleware::from_fn_with_state(
+                    storage_gate.clone(),
+                    auth::require_permission,
+                )),
+            )
+            .route(
+                "/v1/storage/buckets/{id}",
+                delete(object_storage::delete_bucket).route_layer(middleware::from_fn_with_state(
+                    storage_gate.clone(),
                     auth::require_permission,
                 )),
             )

@@ -1,15 +1,14 @@
 use axum::Json;
 use serde::Serialize;
 
-/// Lifecycle states exposed by the compute control plane.
+/// Provider lifecycle is intentionally explicit: a preflight is not a live worker.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "snake_case")]
 pub enum ProviderState {
     Planned,
+    PreflightOnly,
 }
 
-/// Public, truthful description of a compute provider.
-/// This is metadata only: it never starts a hypervisor or creates a VM.
 #[derive(Debug, Serialize)]
 pub struct ComputeProviderInfo {
     pub id: &'static str,
@@ -23,6 +22,15 @@ pub struct ComputeProviderInfo {
 
 fn provider_catalog() -> Vec<ComputeProviderInfo> {
     vec![
+        ComputeProviderInfo {
+            id: "nelroot",
+            name: "NELRoot",
+            state: ProviderState::PreflightOnly,
+            virtualization: "host_kernel_linux_runtime",
+            requires: &["linux_host", "nelroot_cli", "supported_host_kernel", "trusted_cloudforge_node"],
+            supports: &["host_capability_detection", "same_architecture_linux_execution", "linux_shell_runtime_target"],
+            description: "First-party Linux runtime integration. The Node Agent can inspect NELRoot engine status; tenant workload execution remains disabled pending node trust, isolation, supervision, storage, networking, and terminal brokering.",
+        },
         ComputeProviderInfo {
             id: "qemu-kvm",
             name: "QEMU/KVM",
@@ -48,7 +56,6 @@ fn provider_catalog() -> Vec<ComputeProviderInfo> {
     ]
 }
 
-/// Read-only provider catalog. No host commands are executed.
 pub async fn list_providers() -> Json<Vec<ComputeProviderInfo>> {
     Json(provider_catalog())
 }
@@ -68,21 +75,17 @@ mod tests {
     }
 
     #[test]
-    fn qemu_provider_declares_safety_prerequisites() {
+    fn nelroot_is_only_preflight_enabled() {
         let providers = provider_catalog();
-        let qemu = providers
+        let nelroot = providers
             .iter()
-            .find(|provider| provider.id == "qemu-kvm")
+            .find(|provider| provider.id == "nelroot")
             .unwrap();
-        for requirement in [
-            "linux_host",
-            "kvm_device",
-            "trusted_cloudforge_node",
-            "scheduler",
-            "storage_provider",
-            "network_provider",
-        ] {
-            assert!(qemu.requires.contains(&requirement));
-        }
+        assert_eq!(nelroot.state, ProviderState::PreflightOnly);
+        assert!(nelroot.requires.contains(&"nelroot_cli"));
+        assert!(nelroot
+            .supports
+            .contains(&"same_architecture_linux_execution"));
+        assert!(nelroot.description.contains("remains disabled"));
     }
 }
