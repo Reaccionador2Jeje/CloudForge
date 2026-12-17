@@ -49,23 +49,51 @@ must never be inferred from the presence of a catalog entry.
 
 ## Object storage implementation status
 
-The first object-storage milestone currently provides an authenticated,
-account-scoped bucket metadata API:
+The object-storage service provides an authenticated, account-scoped bucket
+control plane and a provider-neutral S3-compatible transfer adapter:
 
 - `GET /v1/storage/buckets`
 - `POST /v1/storage/buckets`
-- `DELETE /v1/storage/buckets/{id}` (metadata-only buckets)
+- `DELETE /v1/storage/buckets/{id}` (metadata-only buckets not yet provisioned)
+- `POST /v1/storage/buckets/{id}/objects/presign`
 
-Bucket records remain `pending_provider`. This does **not** upload, download,
-list or delete object bytes. The service is therefore marked
-`experimental` with maturity `bucket-control-plane`, not production-ready.
+The presign endpoint accepts `key`, `method` (`PUT`, `GET` or `DELETE`),
+and for `PUT` requires `content_length` from 1 byte through 100 MiB. Optional
+`content_type` is also signed. It returns a 15-minute URL and the exact
+headers the client must send. File bytes move directly between the client and
+the S3-compatible provider; CloudForge does not proxy object contents.
 
-The data plane must use a provider adapter with S3-compatible semantics.
-CloudForge must not require Cloudflare R2 or Cloudflare Containers. Provider
-selection is configuration-driven; no provider is considered connected until
-credentials, endpoint validation, object operations, tenant isolation, limits,
-and integration tests are in place. A Tigris-compatible endpoint can be
-evaluated as one option, but is not assumed to be configured or free.
+Logical bucket objects are namespaced under
+`accounts/{user_id}/buckets/{bucket_id}/`, preventing one account from
+guessing another account's object namespace. The API verifies bucket ownership
+before issuing a URL. Presigned URLs are bearer capabilities: keep them
+private and treat them as temporary credentials.
+
+Configure the API gateway with these environment variables:
+
+- `CLOUDFORGE_S3_ENDPOINT`: HTTPS S3-compatible endpoint. Plain HTTP is
+  accepted only for localhost development.
+- `CLOUDFORGE_S3_BUCKET`: an already-created physical provider bucket.
+- `CLOUDFORGE_S3_REGION`: signing region (defaults to `auto`).
+- `CLOUDFORGE_S3_ACCESS_KEY_ID` and `CLOUDFORGE_S3_SECRET_ACCESS_KEY`:
+  provider credentials, stored only in backend secrets.
+
+The physical bucket must already exist and its CORS policy must permit the
+CloudForge console origin and the required PUT/GET/DELETE methods and headers.
+This adapter does not create provider buckets or validate credentials against
+the provider at startup. A generated URL can still fail if the provider
+configuration, physical bucket or CORS policy is wrong.
+
+Cloudflare R2 and Cloudflare Containers are not required. Tigris or another
+S3-compatible service may be configured if its endpoint, credentials, region
+and CORS settings are available; no provider is assumed to be free or already
+connected.
+
+The service remains `experimental`: object listing, multipart uploads,
+lifecycle/retention, quota accounting against actual bytes, provider health
+checks, automatic bucket provisioning/deletion and production security review
+are still pending. A logical bucket marked ready means provider settings were
+present when a transfer URL was issued; it is not a provider health guarantee.
 
 ## API and console
 
