@@ -229,6 +229,12 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                     )),
             )
             .route(
+                "/v1/storage/buckets/{id}/objects/presign",
+                post(object_storage::presign_object).route_layer(
+                    middleware::from_fn_with_state(storage_gate.clone(), auth::require_permission),
+                ),
+            )
+            .route(
                 "/v1/storage/buckets/{id}",
                 delete(object_storage::delete_bucket).route_layer(middleware::from_fn_with_state(
                     storage_gate.clone(),
