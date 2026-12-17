@@ -197,6 +197,7 @@ pub struct PresignObjectRequest {
     pub key: String,
     pub method: String,
     pub content_type: Option<String>,
+    pub content_length: Option<u64>,
 }
 
 #[derive(Debug, Serialize)]
@@ -333,6 +334,8 @@ fn presign_s3_request(
     config: &S3CompatibleConfig,
     method: &str,
     object_key: &str,
+    content_length: Option<u64>,
+    content_type: Option<&str>,
 ) -> Result<String, ApiError> {
     use chrono::Utc;
     use sha2::{Digest, Sha256};
@@ -363,16 +366,34 @@ fn presign_s3_request(
         percent_encode(&config.bucket),
         percent_encode_path(object_key)
     );
+    let mut signed_headers = vec![("host".to_owned(), authority.clone())];
+    if let Some(length) = content_length {
+        signed_headers.push(("content-length".to_owned(), length.to_string()));
+    }
+    if let Some(value) = content_type {
+        signed_headers.push(("content-type".to_owned(), value.trim().to_owned()));
+    }
+    signed_headers.sort_by(|left, right| left.0.cmp(&right.0));
+    let signed_header_names = signed_headers
+        .iter()
+        .map(|(name, _)| name.as_str())
+        .collect::<Vec<_>>()
+        .join(";");
+    let canonical_headers = signed_headers
+        .iter()
+        .map(|(name, value)| format!("{name}:{value}\n"))
+        .collect::<String>();
+
     let mut parameters = vec![
         ("X-Amz-Algorithm".to_owned(), "AWS4-HMAC-SHA256".to_owned()),
         ("X-Amz-Credential".to_owned(), credential),
         ("X-Amz-Date".to_owned(), amz_date),
         ("X-Amz-Expires".to_owned(), EXPIRES_SECONDS.to_string()),
-        ("X-Amz-SignedHeaders".to_owned(), "host".to_owned()),
+        ("X-Amz-SignedHeaders".to_owned(), signed_header_names.clone()),
     ];
     let query = canonical_query(&parameters);
     let canonical_request = format!(
-        "{method}\n{canonical_uri}\n{query}\nhost:{authority}\n\nhost\nUNSIGNED-PAYLOAD"
+        "{method}\n{canonical_uri}\n{query}\n{canonical_headers}\n{signed_header_names}\nUNSIGNED-PAYLOAD"
     );
     let request_hash = hex_encode(&Sha256::digest(canonical_request.as_bytes()));
     let string_to_sign = format!(
@@ -409,7 +430,7 @@ pub async fn presign_object(
     Path(bucket_id): Path<Uuid>,
     Json(request): Json<PresignObjectRequest>,
 ) -> Result<Json<PresignedObjectResponse>, ApiError> {
-    let key = validate_object_key(request.key.trim())?;
+    let key = validate_object_key(&request.key)?;
     let method = request.method.trim().to_ascii_uppercase();
     if !matches!(method.as_str(), "PUT" | "GET" | "DELETE") {
         return Err(ApiError::Validation(
@@ -422,6 +443,18 @@ pub async fn presign_object(
         value.is_empty() || value.len() > 128 || value.chars().any(char::is_control)
     }) {
         return Err(ApiError::Validation("content_type must be 1-128 printable characters".to_owned()));
+    }
+    let content_length = request.content_length;
+    if method == "PUT" {
+        if !content_length.is_some_and(|length| (1..=104_857_600).contains(&length)) {
+            return Err(ApiError::Validation(
+                "PUT requires content_length between 1 byte and 100 MiB".to_owned(),
+            ));
+        }
+    } else if content_length.is_some() || content_type.is_some() {
+        return Err(ApiError::Validation(
+            "content_length and content_type are only valid for PUT".to_owned(),
+        ));
     }
 
     let config = S3CompatibleConfig::from_env()?;
@@ -442,7 +475,7 @@ pub async fn presign_object(
     }
 
     let provider_key = format!("accounts/{}/buckets/{}/{}", user.id, bucket_id, key);
-    let url = presign_s3_request(&config, &method, &provider_key)?;
+    let url = presign_s3_request(&config, &method, &provider_key, content_length, content_type)?;
 
     sqlx::query(
         "UPDATE object_storage_buckets
@@ -468,6 +501,9 @@ pub async fn presign_object(
     .await?;
 
     let mut headers = std::collections::BTreeMap::new();
+    if let Some(length) = content_length {
+        headers.insert("Content-Length".to_owned(), length.to_string());
+    }
     if let Some(content_type) = content_type {
         headers.insert("Content-Type".to_owned(), content_type.to_owned());
     }
