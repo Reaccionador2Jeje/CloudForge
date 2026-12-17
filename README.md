@@ -107,6 +107,7 @@ Health and information endpoints:
 - `GET /health/ready`
 - `GET /v1/system/info`
 - `GET /v1/system/components` — read-only capability and implementation-status registry.
+- `GET /v1/services` — public product directory for Compute, Storage, Network, Edge, Functions, Database, Security, Developer Platform, Operations, AI and Developer Tools.
 
 Initial instance registry endpoints (PostgreSQL required):
 
@@ -429,3 +430,22 @@ network policy, persistent workspace lifecycle, and terminal WebSocket
 brokering remain required. See
 [ NELRoot provider integration ](docs/architecture/nelroot-provider.md) and
 [ local development instructions ](docs/development/nelroot-local.md).
+
+
+## Milestone 1.5 — Multi-product Cloud Services Directory
+
+CloudForge is explicitly a multi-product cloud platform, not a Linux-only
+hosting console. The API now exposes a public read-only service directory at
+`GET /v1/services`, and the console includes a **Servicios Cloud** screen with
+search, division and maturity filters.
+
+The initial directory includes 24 product services across Compute, Storage,
+Network, Edge, Functions, Database, Security, Developer Platform, Operations,
+AI and Developer Tools. Each entry includes a stable ID, category, current
+state, maturity, description, dependencies and intended API prefix.
+
+The directory distinguishes implemented foundations from experimental
+metadata and roadmap-only products. A listed service is not automatically
+deployable, and an API prefix is not a promise that every route already exists.
+The Cloudflare Worker proxy allowlists only the read-only `GET /v1/services`
+route. See [Services Directory](docs/platform/services-directory.md).
