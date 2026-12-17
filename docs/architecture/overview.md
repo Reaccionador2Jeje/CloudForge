@@ -2,7 +2,7 @@
 
 ## Goal
 
-CloudForge is an open-source infrastructure platform developed by Atdev Dev. It is intended to manage Atdev-operated physical infrastructure and expose cloud capabilities through consistent APIs and cross-platform clients.
+CloudForge is an open-source, multi-product cloud platform developed by Atdev Dev. It is intended to expose independently evolving infrastructure and developer services through consistent APIs and cross-platform clients. Compute and Linux execution are one division among many, alongside storage, networking, edge delivery, serverless functions, databases, security, observability, AI and developer tools.
 
 The initial implementation is deliberately small. The repository will grow through independently documented services rather than starting as a distributed system before it is needed.
 
@@ -16,7 +16,8 @@ The initial implementation is deliberately small. The repository will grow throu
 - **Scheduler:** placement decisions based on capacity and policy.
 - **Image Service:** catalog and lifecycle of bootable images.
 - **Node Agent:** authenticated operations on registered physical hosts.
-- **Clients:** web, desktop, and mobile management interfaces.
+- **Clients:** web, desktop, CLI, SDK and mobile management interfaces.
+- **Product directory:** a unified service catalog that reports product divisions, API namespaces, dependencies and implementation maturity.
 
 ## Initial implementation boundary
 
@@ -65,3 +66,15 @@ Technology choices may be revised through Architecture Decision Records (ADRs).
 3. Define the first control-plane resource model.
 4. Design the authenticated node-agent protocol.
 5. Integrate QEMU/KVM in an isolated development environment before enabling host-level operations.
+
+
+## Multi-product service platform
+
+CloudForge is not a Linux-only hosting panel. The platform's product directory
+is available at `GET /v1/services` and powers the **Servicios Cloud** console.
+It describes Compute, Storage, Network, Edge, Functions, Database, Security,
+Developer Platform, Operations, AI and Developer Tools. Product services have
+independent maturity states and may evolve without being coupled to NELRoot.
+
+See [CloudForge Services Directory](../platform/services-directory.md) for the
+service contract, state semantics and delivery order.
