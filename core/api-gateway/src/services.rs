@@ -62,7 +62,10 @@ mod tests {
     #[test]
     fn every_service_has_a_clear_maturity_and_api_prefix() {
         for item in catalog() {
-            assert!(matches!(item.state, "available" | "experimental" | "preflight-only" | "planned" | "disabled"));
+            assert!(matches!(
+                item.state,
+                "available" | "experimental" | "preflight-only" | "planned" | "disabled"
+            ));
             assert!(!item.api_prefix.is_empty());
             assert!(!item.description.is_empty());
         }
@@ -71,16 +74,35 @@ mod tests {
     #[test]
     fn catalog_is_not_linux_only() {
         let items = catalog();
-        for category in ["Compute", "Storage", "Network", "Edge", "Functions", "Database", "Security", "AI", "Developer Tools"] {
-            assert!(items.iter().any(|item| item.category == category), "missing category: {category}");
+        for category in [
+            "Compute",
+            "Storage",
+            "Network",
+            "Edge",
+            "Functions",
+            "Database",
+            "Security",
+            "AI",
+            "Developer Tools",
+        ] {
+            assert!(
+                items.iter().any(|item| item.category == category),
+                "missing category: {category}"
+            );
         }
     }
 
     #[test]
     fn planned_services_are_not_claimed_as_available() {
         let items = catalog();
-        assert!(items.iter().any(|item| item.id == "object-storage" && item.state == "planned"));
-        assert!(items.iter().any(|item| item.id == "dns" && item.state == "planned"));
-        assert!(items.iter().any(|item| item.id == "cdn" && item.state == "planned"));
+        assert!(items
+            .iter()
+            .any(|item| item.id == "object-storage" && item.state == "planned"));
+        assert!(items
+            .iter()
+            .any(|item| item.id == "dns" && item.state == "planned"));
+        assert!(items
+            .iter()
+            .any(|item| item.id == "cdn" && item.state == "planned"));
     }
 }
